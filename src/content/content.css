@@ -1,0 +1,219 @@
+.tk-mdt-inline-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	flex-wrap: wrap;
+	margin: 8px 0 10px;
+	padding: 6px 10px;
+	background: #0d1015;
+	border: 1px solid #1f242c;
+	border-radius: 8px;
+	transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.tk-mdt-inline-bar [hidden],
+.tk-mdt-btn[hidden] {
+	display: none !important;
+}
+
+.tk-mdt-inline-bar.tk-mdt-applied {
+	border-color: rgba(57, 211, 83, 0.75);
+	box-shadow: 0 0 0 2px rgba(57, 211, 83, 0.18);
+}
+
+.tk-mdt-inline-left {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	min-width: 0;
+}
+
+.tk-mdt-inline-brand {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+	font-size: 11.5px;
+	font-weight: 600;
+	color: #c9d1d9;
+}
+
+.tk-mdt-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+	font-size: 10.5px;
+	line-height: 1;
+	padding: 3px 7px;
+	border-radius: 999px;
+	background: #15181e;
+	border: 1px solid #262c36;
+	color: #8b949e;
+	white-space: nowrap;
+}
+
+.tk-mdt-badge.ok {
+	color: #3fb950;
+	border-color: rgba(63, 185, 80, 0.35);
+}
+
+.tk-mdt-badge.busy {
+	color: #58a6ff;
+	border-color: rgba(88, 166, 255, 0.45);
+}
+
+.tk-mdt-badge.warn {
+	color: #e3b341;
+	border-color: rgba(210, 153, 34, 0.45);
+	cursor: pointer;
+}
+
+.tk-mdt-badge.warn:hover {
+	border-color: #d29922;
+	background: rgba(210, 153, 34, 0.14);
+}
+
+.tk-mdt-inline-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.tk-mdt-select {
+	appearance: none;
+	border: 1px solid #30363d;
+	background: #101216;
+	color: #c9d1d9;
+	font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1;
+	padding: 5px 8px;
+	border-radius: 6px;
+	cursor: pointer;
+	transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.tk-mdt-select:hover:not(:disabled) {
+	border-color: #58a6ff;
+	background: #161920;
+}
+
+.tk-mdt-select:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.tk-mdt-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	appearance: none;
+	border: 1px solid #30363d;
+	background: #101216;
+	color: #f0f3f6;
+	font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 1;
+	padding: 5px 10px;
+	border-radius: 6px;
+	cursor: pointer;
+	transition: border-color 0.15s ease, background 0.15s ease, opacity 0.15s ease;
+	white-space: nowrap;
+}
+
+.tk-mdt-btn:hover:not(:disabled) {
+	border-color: #58a6ff;
+	background: #161920;
+}
+
+.tk-mdt-btn:focus-visible,
+.tk-mdt-select:focus-visible,
+.tk-mdt-badge:focus-visible {
+	outline: 2px solid #58a6ff;
+	outline-offset: 2px;
+}
+
+.tk-mdt-btn:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+
+.tk-mdt-btn-primary {
+	border-color: rgba(57, 211, 83, 0.45);
+	background: rgba(57, 211, 83, 0.14);
+	color: #e6ffec;
+}
+
+.tk-mdt-btn-primary:hover:not(:disabled) {
+	border-color: #39d353;
+	background: rgba(57, 211, 83, 0.24);
+}
+
+.tk-mdt-btn-stop {
+	border-color: rgba(248, 81, 73, 0.65);
+	background: rgba(248, 81, 73, 0.18);
+	color: #ffdcd7;
+}
+
+.tk-mdt-btn-stop:hover:not(:disabled) {
+	border-color: #f85149;
+	background: rgba(248, 81, 73, 0.28);
+}
+
+.tk-mdt-btn-undo {
+	border-color: rgba(248, 81, 73, 0.4);
+	color: #ffaba8;
+}
+
+.tk-mdt-btn-undo:hover:not(:disabled) {
+	border-color: #f85149;
+	background: rgba(248, 81, 73, 0.15);
+}
+
+.tk-mdt-dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 999px;
+	background: #39d353;
+	box-shadow: 0 0 8px #26a641;
+	flex-shrink: 0;
+}
+
+.tk-mdt-dot.busy {
+	background: #58a6ff;
+	box-shadow: 0 0 8px #58a6ff;
+	animation: tkPulse 1s ease-in-out infinite;
+}
+
+.tk-mdt-dot.warn {
+	background: #d29922;
+	box-shadow: 0 0 6px rgba(210, 153, 34, 0.65);
+}
+
+.tk-mdt-editor-flash {
+	box-shadow: inset 0 0 0 2px rgba(57, 211, 83, 0.55) !important;
+	transition: box-shadow 0.35s ease;
+}
+
+@keyframes tkPulse {
+	0%, 100% { opacity: 1; transform: scale(1); }
+	50% { opacity: 0.45; transform: scale(0.85); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tk-mdt-dot.busy {
+		animation: none;
+	}
+	.tk-mdt-inline-bar,
+	.tk-mdt-btn,
+	.tk-mdt-select,
+	.tk-mdt-editor-flash {
+		transition: none;
+	}
+}

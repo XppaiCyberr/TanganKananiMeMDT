@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Tangan Kanan XPP — Extension Options</title>
+<link rel="stylesheet" href="../popup/popup.css">
+</head>
+<body class="options-page">
+<header class="head">
+	<div class="brand">
+		<span class="dot"></span>
+		<span>Tangan Kanan XPP — Settings</span>
+	</div>
+	<div class="row">
+		<div class="seg" id="uiLangSeg" aria-label="Interface Language">
+			<button type="button" class="seg-btn on" data-uilang="id">ID</button>
+			<button type="button" class="seg-btn" data-uilang="en">EN</button>
+		</div>
+		<span class="pill" id="statusPill" aria-live="polite">ready</span>
+	</div>
+</header>
+
+<main class="main">
+	<section class="card">
+		<div class="card-title">
+			<span>AI Provider &amp; Execution Mode</span>
+			<span class="muted" id="activeKeyBadge">no keys</span>
+		</div>
+
+		<select class="ctrl" id="execMode">
+			<option value="direct">Direct AI API (Standalone — OpenRouter &amp; Groq)</option>
+			<option value="php-proxy">PHP Backend Proxy (generate.php)</option>
+		</select>
+
+		<div class="grid-2">
+			<div>
+				<span class="hint">Default Model</span>
+				<select class="ctrl" id="modelSelect">
+					<option value="auto">Auto (Gemma 4 31B &rarr; Groq failover)</option>
+					<option value="openrouter:google/gemma-4-31b-it">OpenRouter: Gemma 4 31B</option>
+					<option value="groq:qwen/qwen3.8-27b">Groq: Qwen 3.8 27B</option>
+				</select>
+			</div>
+			<div>
+				<span class="hint">Default Output Language</span>
+				<select class="ctrl" id="langSelect">
+					<option value="auto">Auto Detect (ID / EN)</option>
+					<option value="id">Bahasa Indonesia</option>
+					<option value="en">English</option>
+				</select>
+			</div>
+		</div>
+
+		<div id="proxyWrap" class="stack" hidden>
+			<span class="hint">PHP Backend URL (<code>generate.php</code>)</span>
+			<div class="row">
+				<input type="url" class="ctrl" id="phpProxyUrl" style="flex:1;" placeholder="http://localhost:8000/generate.php">
+				<button type="button" class="btn btn-sm" id="testProxyBtn">Test Endpoint</button>
+			</div>
+		</div>
+	</section>
+
+	<section class="card">
+		<div class="card-title">
+			<span>Stream-Safe API Key Manager</span>
+			<div class="row">
+				<button type="button" class="btn btn-sm" id="toggleRevealBtn">Reveal</button>
+				<button type="button" class="btn btn-sm" id="rollKeyBtn">Rotate Key</button>
+				<button type="button" class="btn btn-sm" id="testAllBtn">Test All Keys</button>
+			</div>
+		</div>
+
+		<div class="row">
+			<input type="password" class="ctrl" id="addKeyInput" style="flex:1;" placeholder="Paste OpenRouter (sk-or-...) or Groq (gsk_...) key(s)..." autocomplete="off" spellcheck="false">
+			<button type="button" class="btn btn-sm btn-primary" id="addKeyBtn">Add Key</button>
+		</div>
+
+		<div id="keyList" class="stack"></div>
+
+		<div class="row between">
+			<span class="hint">Keys are masked by default to stay safe on Twitch/YouTube/Discord screen-share.</span>
+			<div class="row">
+				<a class="link-inline" href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer">OpenRouter Keys ↗</a>
+				<a class="link-inline" href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Groq Keys ↗</a>
+			</div>
+		</div>
+	</section>
+
+	<section class="card">
+		<div class="card-title">
+			<span>iMe MDT Auto-Edit &amp; Panel Behavior</span>
+		</div>
+		<label class="check"><input type="checkbox" id="autoJoinChk"> <span>Auto-click "Join Editor" when MDT Description is Read-only</span></label>
+		<label class="check"><input type="checkbox" id="autoApplyChk"> <span>Auto-fill Reasonable Suspicion, Probable Cause &amp; Narrative right after generating</span></label>
+		<label class="check"><input type="checkbox" id="streamEditChk"> <span>Stream edits live into MDT while generating</span></label>
+		<label class="check"><input type="checkbox" id="drawerDockedChk"> <span>Open TK Panel in non-blocking Docked mode (MDT stays clickable behind panel)</span></label>
+		<label class="check"><input type="checkbox" id="autoLeaveChk"> <span>Auto-click "Leave" after writing to MDT (keep unchecked to review before leaving)</span></label>
+		<label class="check"><input type="checkbox" id="strictMinChk"> <span>Enforce strict 80-word minimum in Direct AI mode (always enforced by PHP backend)</span></label>
+	</section>
+
+	<section class="card">
+		<div class="card-title">
+			<span>Keyboard Shortcuts &amp; Quick Guide</span>
+		</div>
+		<div class="hint">
+			<span class="kbd">Alt+Shift+A</span> 1-Click Auto-Complete on active MDT incident &nbsp;&middot;&nbsp;
+			<span class="kbd">Alt+Shift+K</span> Toggle TK Panel &nbsp;&middot;&nbsp;
+			<span class="kbd">Ctrl+Enter</span> Generate inside Panel &nbsp;&middot;&nbsp;
+			<span class="kbd">Esc</span> Close Panel<br>
+			Customize global shortcuts anytime at <code>chrome://extensions/shortcuts</code>.
+		</div>
+	</section>
+
+	<div class="row between">
+		<span class="muted" id="saveMsg" aria-live="polite"></span>
+		<button type="button" class="btn btn-primary" id="saveBtn">Save Settings</button>
+	</div>
+</main>
+
+<script src="../shared/constants.js"></script>
+<script src="../shared/storage-client.js"></script>
+<script src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+{
+  "manifest_version": 3,
+  "name": "Tangan Kanan XPP — MDT Auto-Editor",
+  "version": "1.0.0",
+  "description": "Auto-complete Reasonable Suspicion, Probable Cause, and 5W+1H Narrative directly inside iMe MDT.",
+  "icons": {
+    "16": "assets/icons/icon16.png",
+    "32": "assets/icons/icon32.png",
+    "48": "assets/icons/icon48.png",
+    "128": "assets/icons/icon128.png"
+  },
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://mdt.imeroleplay.com/*",
+    "https://openrouter.ai/*",
+    "https://api.groq.com/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "background": {
+    "service_worker": "src/background/service-worker.js"
+  },
+  "action": {
+    "default_title": "Tangan Kanan XPP — MDT Auto-Editor",
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "16": "assets/icons/icon16.png",
+      "32": "assets/icons/icon32.png",
+      "48": "assets/icons/icon48.png",
+      "128": "assets/icons/icon128.png"
+    }
+  },
+  "options_page": "src/options/options.html",
+  "commands": {
+    "auto-complete": {
+      "suggested_key": {
+        "default": "Alt+Shift+A"
+      },
+      "description": "1-Click Auto-Complete MDT Report"
+    },
+    "toggle-panel": {
+      "suggested_key": {
+        "default": "Alt+Shift+K"
+      },
+      "description": "Toggle Tangan Kanan XPP Side Panel"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://mdt.imeroleplay.com/*"
+      ],
+      "js": [
+        "src/shared/constants.js",
+        "src/shared/storage-client.js",
+        "src/shared/report-parser.js",
+        "src/content/mdt-dom.js",
+        "src/content/drawer.js",
+        "src/content/content.js"
+      ],
+      "css": [
+        "src/content/content.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://mdt.imeroleplay.com/*"
+      ],
+      "js": [
+        "src/content/page-bridge.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    }
+  ]
+}
