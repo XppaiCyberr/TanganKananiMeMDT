@@ -81,6 +81,16 @@
 		outPc: $('spOutPc'),
 		outNar: $('spOutNar'),
 		outTacList: $('spOutTacList'),
+		suspectsCard: $('spSuspectsCard'),
+		suspectsTitle: $('spSuspectsTitle'),
+		suspectsCount: $('spSuspectsCount'),
+		refreshSuspectsBtn: $('spRefreshSuspectsBtn'),
+		fillSuspectsBtn: $('spFillSuspectsBtn'),
+		processedByLbl: $('spProcessedByLbl'),
+		processedByInput: $('spProcessedByInput'),
+		onlyProcessedChk: $('spOnlyProcessedChk'),
+		onlyProcessedLbl: $('spOnlyProcessedLbl'),
+		suspectList: $('spSuspectList'),
 		histSearch: $('spHistSearch'),
 		clearHistBtn: $('spClearHistBtn'),
 		histFilters: $('spHistFilters'),
@@ -109,10 +119,12 @@
 		behaviorTitle: $('spBehaviorTitle'),
 		optAutoJoin: $('spOptAutoJoin'),
 		optStreamEdit: $('spOptStreamEdit'),
+		optAutoFillSuspects: $('spOptAutoFillSuspects'),
 		optAutoLeave: $('spOptAutoLeave'),
 		optStrictMin: $('spOptStrictMin'),
 		setAutoJoin: $('spSetAutoJoin'),
 		setStreamEdit: $('spSetStreamEdit'),
+		setAutoFillSuspects: $('spSetAutoFillSuspects'),
 		setAutoLeave: $('spSetAutoLeave'),
 		setStrictMin: $('spSetStrictMin'),
 		saveSettingsBtn: $('spSaveSettingsBtn'),
@@ -127,6 +139,9 @@
 		sections: { rs: '', pc: '', narrative: '', tacs: [], raw: '' },
 		baselineSections: null,
 		templateMeta: null,
+		criminals: [],
+		selectedSuspectNames: new Set(),
+		processedByUserEdited: false,
 		isStreaming: false,
 		isGenerating: false,
 		parseFailed: false,
@@ -529,8 +544,13 @@
 		el.behaviorTitle.textContent = tr('behaviorTitle');
 		el.optAutoJoin.textContent = tr('optAutoJoin');
 		el.optStreamEdit.textContent = tr('optStreamEdit');
+		el.optAutoFillSuspects.textContent = tr('optAutoFillSuspects');
 		el.optAutoLeave.textContent = tr('optAutoLeave');
 		el.optStrictMin.textContent = tr('optStrictMin');
+		el.suspectsTitle.textContent = tr('suspectsTitle');
+		el.processedByLbl.textContent = tr('suspectsProcessedBy');
+		el.fillSuspectsBtn.textContent = tr('suspectsFillBtn');
+		el.onlyProcessedLbl.textContent = tr('suspectsOnlyProcessed');
 		el.saveSettingsBtn.textContent = tr('saveSettings');
 
 		populateRefineBar(document.querySelector('[data-refine-bar="rs"]'), 'rs', 'Reasonable Suspicion');
@@ -815,6 +835,7 @@
 			el.pullMdtBtn.disabled = true;
 			el.applyMdtBtn.disabled = true;
 			el.undoMdtBtn.hidden = true;
+			el.suspectsCard.hidden = true;
 			updateStats();
 			return;
 		}
@@ -831,6 +852,7 @@
 			el.pullMdtBtn.disabled = true;
 			el.applyMdtBtn.disabled = true;
 			el.undoMdtBtn.hidden = true;
+			el.suspectsCard.hidden = true;
 			updateStats();
 			return;
 		}
@@ -856,7 +878,9 @@
 			el.pullMdtBtn.disabled = false;
 			el.applyMdtBtn.disabled = !Parser.hasAnySection(state.sections) || state.isGenerating;
 			el.undoMdtBtn.hidden = !status.hasUndo;
+			refreshCriminalsFromMdt();
 			if (status.incidentId !== prevIncident) {
+				state.processedByUserEdited = false;
 				loadDraftForActiveIncident();
 			}
 		} else {
@@ -867,8 +891,120 @@
 			el.pullMdtBtn.disabled = true;
 			el.applyMdtBtn.disabled = true;
 			el.undoMdtBtn.hidden = true;
+			el.suspectsCard.hidden = true;
 		}
 		updateStats();
+	}
+
+	function renderSuspectsCard() {
+		if (!state.mdtStatus.hasEditor) {
+			el.suspectsCard.hidden = true;
+			return;
+		}
+		el.suspectsCard.hidden = false;
+		const onlyProc = el.onlyProcessedChk.checked;
+		const visible = onlyProc ? state.criminals.filter(c => c.processed) : state.criminals;
+		el.suspectsCount.textContent = `(${visible.length}/${state.criminals.length})`;
+		el.suspectList.innerHTML = '';
+
+		if (!visible.length) {
+			el.suspectList.innerHTML = `<div class="tk-hint">${Parser.escHtml(tr('suspectsEmpty'))}</div>`;
+			el.fillSuspectsBtn.disabled = true;
+			return;
+		}
+
+		let selectedCount = 0;
+		for (const crim of visible) {
+			const checked = state.selectedSuspectNames.has(crim.name);
+			if (checked) selectedCount++;
+
+			const row = document.createElement('label');
+			row.className = 'sp-suspect-row';
+
+			const left = document.createElement('span');
+			left.className = 'tk-row';
+			const chk = document.createElement('input');
+			chk.type = 'checkbox';
+			chk.checked = checked;
+			chk.addEventListener('change', () => {
+				if (chk.checked) state.selectedSuspectNames.add(crim.name);
+				else state.selectedSuspectNames.delete(crim.name);
+				renderSuspectsCard();
+			});
+			const nameEl = document.createElement('span');
+			nameEl.className = 'sp-suspect-name';
+			nameEl.textContent = crim.name;
+			left.append(chk, nameEl);
+
+			const right = document.createElement('span');
+			right.className = 'tk-row';
+			if (crim.citizenId) {
+				const idTag = document.createElement('span');
+				idTag.className = 'tk-tag';
+				idTag.textContent = crim.citizenId;
+				right.appendChild(idTag);
+			}
+			if (crim.processed) {
+				const pTag = document.createElement('span');
+				pTag.className = 'tk-tag ok';
+				pTag.textContent = 'Processed';
+				right.appendChild(pTag);
+			}
+			if (crim.warrant) {
+				const wTag = document.createElement('span');
+				wTag.className = 'tk-tag warn';
+				wTag.textContent = 'Warrant';
+				right.appendChild(wTag);
+			}
+
+			row.append(left, right);
+			el.suspectList.appendChild(row);
+		}
+		el.fillSuspectsBtn.disabled = selectedCount === 0 || state.isGenerating;
+	}
+
+	async function refreshCriminalsFromMdt() {
+		if (!state.activeTabId || !state.mdtStatus.hasEditor) {
+			el.suspectsCard.hidden = true;
+			return;
+		}
+		const res = await sendTab(state.activeTabId, { type: 'MDT_READ_CRIMINALS' });
+		if (!res?.ok) return;
+		const prevSet = new Set(state.criminals.map(c => c.name));
+		state.criminals = Array.isArray(res.criminals) ? res.criminals : [];
+		// Auto-select newly detected suspects while preserving user unchecks on existing ones
+		for (const c of state.criminals) {
+			if (!prevSet.has(c.name)) state.selectedSuspectNames.add(c.name);
+		}
+		for (const name of [...state.selectedSuspectNames]) {
+			if (!state.criminals.some(c => c.name === name)) state.selectedSuspectNames.delete(name);
+		}
+		if (!state.processedByUserEdited && res.defaultProcessedBy) {
+			el.processedByInput.value = res.defaultProcessedBy;
+		}
+		renderSuspectsCard();
+	}
+
+	async function handleFillSuspectsFromSidebar() {
+		if (!state.activeTabId || !state.mdtStatus.hasEditor) return;
+		const onlyProc = el.onlyProcessedChk.checked;
+		const chosen = state.criminals.filter(c => (!onlyProc || c.processed) && state.selectedSuspectNames.has(c.name));
+		if (!chosen.length) return;
+		const officerLabel = el.processedByInput.value.trim() || '#XXX Officer/Deputy Name';
+		const lines = Parser.formatProcessedSuspectLines(chosen, officerLabel);
+		const res = await sendTab(state.activeTabId, { type: 'MDT_APPLY_SUSPECTS', lines });
+		if (res?.ok) {
+			el.undoMdtBtn.hidden = !res.canUndo;
+			setStatus(tr('appliedMdt'), 'ok');
+			showBanner(
+				`${tr('toastSuspectsFilled')} (${lines.length})`,
+				'ok',
+				[{ label: tr('inlineUndo'), danger: true, onClick: handleUndoMdt }],
+				6000
+			);
+		} else {
+			showBanner(res?.message || 'Failed to update Processed Suspect.', 'err', [], 5000);
+		}
 	}
 
 	async function handlePullFromMdt() {
@@ -904,6 +1040,7 @@
 		const res = await sendTab(state.activeTabId, {
 			type: 'MDT_APPLY_SECTIONS',
 			sections,
+			templateMeta: state.templateMeta,
 			usageSummary,
 			truncated
 		});
@@ -1071,6 +1208,7 @@
 					const res = await sendTab(targetTabId, {
 						type: 'MDT_STREAM_FINISH',
 						sections: parsed,
+						templateMeta: state.templateMeta,
 						usageSummary,
 						truncated
 					});
@@ -1464,6 +1602,7 @@
 			state.activeKeyId = state.settings.activeKeyId || (state.draftKeys.length ? Policy.keyFingerprint(state.draftKeys[(state.settings.keyIndex || 0) % state.draftKeys.length]) : '');
 			el.setAutoJoin.checked = state.settings.autoJoinEditor !== false;
 			el.setStreamEdit.checked = state.settings.streamEditToMdt !== false;
+			el.setAutoFillSuspects.checked = state.settings.autoFillProcessedSuspects !== false;
 			el.setAutoLeave.checked = Boolean(state.settings.autoLeaveAfterApply);
 			el.setStrictMin.checked = Boolean(state.settings.strictMinWords);
 			const op = state.settings.officerProfile || {};
@@ -1522,6 +1661,10 @@
 	// Event wiring
 	el.openOptionsBtn.addEventListener('click', () => chrome.runtime.openOptionsPage());
 	el.refreshTabBtn.addEventListener('click', () => refreshActiveTabStatus());
+	el.refreshSuspectsBtn.addEventListener('click', () => refreshCriminalsFromMdt());
+	el.fillSuspectsBtn.addEventListener('click', () => handleFillSuspectsFromSidebar());
+	el.onlyProcessedChk.addEventListener('change', () => renderSuspectsCard());
+	el.processedByInput.addEventListener('input', () => { state.processedByUserEdited = true; });
 	el.quickAutoBtn.addEventListener('click', () => {
 		if (state.activeTabId) sendTab(state.activeTabId, { type: 'POPUP_AUTO_COMPLETE' });
 	});
@@ -1716,7 +1859,7 @@
 		setSettingsDirty(true);
 	});
 	for (const inputEl of [
-		el.setProxyUrl, el.setAutoJoin, el.setStreamEdit, el.setAutoLeave, el.setStrictMin,
+		el.setProxyUrl, el.setAutoJoin, el.setStreamEdit, el.setAutoFillSuspects, el.setAutoLeave, el.setStrictMin,
 		el.profRank, el.profName, el.profBadge, el.profCallsign, el.profDept
 	]) {
 		inputEl.addEventListener('input', () => setSettingsDirty(true));
@@ -1767,6 +1910,7 @@
 			activeKeyId: state.activeKeyId,
 			autoJoinEditor: el.setAutoJoin.checked,
 			streamEditToMdt: el.setStreamEdit.checked,
+			autoFillProcessedSuspects: el.setAutoFillSuspects.checked,
 			autoLeaveAfterApply: el.setAutoLeave.checked,
 			strictMinWords: el.setStrictMin.checked,
 			model: el.modelSelect.value,

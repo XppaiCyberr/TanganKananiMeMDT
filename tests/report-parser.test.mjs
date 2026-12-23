@@ -346,3 +346,72 @@ test('extractTemplateMeta extracts real MDT header metadata while skipping place
 	assert.equal(meta.mainPenalCode, '');
 	assert.equal(meta.processedSuspect, '');
 });
+
+test('formatProcessedByLabel resolves badge, rank, and name from profile, navbar, and template fallbacks', () => {
+	assert.equal(
+		Parser.formatProcessedByLabel({ badge: '4021', rank: 'Deputy', name: 'Mat Anee' }, 'Other'),
+		'#4021 Deputy Mat Anee'
+	);
+	assert.equal(
+		Parser.formatProcessedByLabel({}, 'Mat Anee', { firstResponder: '#1234 Officer Mat Anee' }),
+		'#1234 Officer Mat Anee'
+	);
+	assert.equal(
+		Parser.formatProcessedByLabel({}, 'Mat Anee', {}),
+		'#XXX Mat Anee'
+	);
+});
+
+test('planProcessedSuspectDeltaOps replaces placeholders, preserves existing manual entries, and keeps gap before Approval', () => {
+	const docWithExisting = [
+		'Narrative:',
+		'Patrol notes.',
+		'',
+		'Processed Suspect :',
+		'Bido Saputra - Processed by #9999 Officer Orlen Elmilo',
+		'Suspect Name A - Processed by #XXX Officer/Deputy Name',
+		'Suspect Name B - Processed by #XXX Officer/Deputy Name',
+		'__',
+		'',
+		'Approval by Supervisor :',
+		''
+	].join('\n');
+
+	const lines = Parser.formatProcessedSuspectLines(
+		['Bido Saputra', 'Charles Deluca', 'Gavin Bearmont'],
+		'#4021 Deputy Mat Anee'
+	);
+	const ops = Parser.planProcessedSuspectDeltaOps(docWithExisting, lines);
+	const res = applyDeltaOpsToText(docWithExisting, ops);
+
+	assert.equal(
+		res.text,
+		[
+			'Narrative:',
+			'Patrol notes.',
+			'',
+			'Processed Suspect :',
+			'Bido Saputra - Processed by #9999 Officer Orlen Elmilo',
+			'Charles Deluca - Processed by #4021 Deputy Mat Anee',
+			'Gavin Bearmont - Processed by #4021 Deputy Mat Anee',
+			'',
+			'Approval by Supervisor :',
+			''
+		].join('\n')
+	);
+});
+
+test('planQuillDeltaOps updates RS, PC, Narrative, and Processed Suspect atomically in one Delta', () => {
+	const sections = {
+		rs: 'RS **fact**.',
+		pc: 'PC **fact**.',
+		narrative: 'Nar **fact**.',
+		tacs: [],
+		processedSuspects: ['Sean Fairy - Processed by #4021 Deputy Mat Anee']
+	};
+	const ops = Parser.planQuillDeltaOps(IME_MDT_TEMPLATE_19559, sections);
+	const res = applyDeltaOpsToText(IME_MDT_TEMPLATE_19559, ops);
+
+	assert.match(res.text, /Narrative:\nNar fact\.\n\nProcessed Suspect :\nSean Fairy - Processed by #4021 Deputy Mat Anee\n\nApproval by Supervisor :/);
+	assert.doesNotMatch(res.text, /Suspect Name A - Processed by #XXX/);
+});

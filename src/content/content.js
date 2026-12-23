@@ -72,10 +72,56 @@
 		return Boolean(settings.hasApiKeys || (Array.isArray(settings.keys) && settings.keys.length > 0));
 	}
 
+	function buildProcessedSuspectLinesFromPage(templateMeta = null) {
+		const { criminals, loggedInOfficer } = MdtDom.readCriminalsFromPage();
+		if (!criminals.length) return [];
+		const officerLabel = Parser.formatProcessedByLabel(currentSettings.officerProfile, loggedInOfficer, templateMeta || {});
+		return Parser.formatProcessedSuspectLines(criminals, officerLabel);
+	}
+
+	function attachAutoProcessedSuspects(sections, templateMeta = null) {
+		if (!sections || currentSettings.autoFillProcessedSuspects === false) return sections;
+		if (Array.isArray(sections.processedSuspects) && sections.processedSuspects.length) return sections;
+		const lines = buildProcessedSuspectLinesFromPage(templateMeta);
+		if (!lines.length) return sections;
+		return { ...sections, processedSuspects: lines };
+	}
+
+	async function handleInlineFillSuspects() {
+		if (isBusy) return;
+		if (!Client.isExtensionAlive()) {
+			showInvalidatedToast();
+			return;
+		}
+		const { criminals, loggedInOfficer } = MdtDom.readCriminalsFromPage();
+		if (!criminals.length) {
+			toast.showToast(tr('toastNoCriminals'), 'err', [], 3500);
+			return;
+		}
+		const pulled = await MdtDom.readNarrativeFromPage().catch(() => null);
+		const officerLabel = Parser.formatProcessedByLabel(currentSettings.officerProfile, loggedInOfficer, pulled?.templateMeta || {});
+		const lines = Parser.formatProcessedSuspectLines(criminals, officerLabel);
+		try {
+			const res = await MdtDom.applyProcessedSuspectsToMdt(lines, currentSettings);
+			flashAppliedFeedback();
+			refreshInlineBarContext();
+			broadcastSidePanelSync({ canUndo: res.canUndo });
+			const needsBadgeHint = officerLabel.startsWith('#XXX');
+			const actions = [{ label: tr('inlineUndo'), danger: true, onClick: () => handleUndoMdt() }];
+			if (needsBadgeHint) {
+				actions.push({ label: tr('officerProfileTitle').split(' ')[0] + ' Profile', onClick: () => { toast.hideToast(); openSidePanel('settings'); } });
+			}
+			toast.showToast(`${tr('toastSuspectsFilled')} (${lines.length})`, 'ok', actions, 7000);
+		} catch (err) {
+			toast.showToast(`Gagal mengisi Processed Suspect: ${err?.message || err}`, 'err', [], 5000);
+		}
+	}
+
 	function setInlineBusy(busy, stageLabel = '') {
 		isBusy = busy;
 		if (!inlineBarRef || !inlineBarRef.isConnected) return;
 		const autoBtn = inlineBarRef.querySelector('[data-tk-action="auto"]');
+		const suspectsBtn = inlineBarRef.querySelector('[data-tk-action="suspects"]');
 		const dot = inlineBarRef.querySelector('.tk-mdt-dot');
 		const undoBtn = inlineBarRef.querySelector('[data-tk-action="undo"]');
 		const badge = inlineBarRef.querySelector('[data-tk-role="badge"]');
@@ -87,6 +133,7 @@
 			const lbl = autoBtn.querySelector('.tk-btn-label');
 			if (lbl) lbl.textContent = busy ? tr('inlineStop') : tr('inlineAutoComplete');
 		}
+		if (suspectsBtn) suspectsBtn.disabled = busy;
 		if (dot) {
 			dot.classList.toggle('busy', busy);
 			dot.classList.toggle('warn', !busy && !hasProviderConfigured());
@@ -128,10 +175,16 @@
 		if (!inlineBarRef || !inlineBarRef.isConnected || isBusy) return;
 		const badge = inlineBarRef.querySelector('[data-tk-role="badge"]');
 		const dot = inlineBarRef.querySelector('.tk-mdt-dot');
+		const suspectsBtn = inlineBarRef.querySelector('[data-tk-action="suspects"]');
 		const undoBtn = inlineBarRef.querySelector('[data-tk-action="undo"]');
 		const panelBtn = inlineBarRef.querySelector('[data-tk-action="panel"]');
 		const autoBtnLbl = inlineBarRef.querySelector('[data-tk-action="auto"] .tk-btn-label');
 
+		if (suspectsBtn) {
+			const { criminals } = MdtDom.readCriminalsFromPage();
+			suspectsBtn.hidden = criminals.length === 0;
+			suspectsBtn.textContent = `${tr('inlineSuspects')} (${criminals.length})`;
+		}
 		if (undoBtn) {
 			undoBtn.hidden = !MdtDom.hasUndoSnapshot();
 			undoBtn.textContent = tr('inlineUndo');
@@ -226,7 +279,7 @@
 		toast.showToast(tr('copied'), 'ok', [], 2000);
 	}
 
-	async function applySectionsWithFeedback(sections, { showSuccessToast = true, streamSession = null, usageSummary = '', truncated = false } = {}) {
+	async function applySectionsWithFeedback(sections, { showSuccessToast = true, streamSession = null, usageSummary = '', truncated = false, templateMeta = null } = {}) {
 		if (!Parser.hasAnySection(sections)) {
 			if (streamSession) await streamSession.abort().catch(() => {});
 			setInlineBusy(false);
@@ -242,9 +295,10 @@
 		}
 
 		try {
+			const finalPayload = attachAutoProcessedSuspects(sections, templateMeta);
 			const res = streamSession
-				? await streamSession.finish(sections)
-				: await MdtDom.applySectionsToMdt(sections, currentSettings);
+				? await streamSession.finish(finalPayload)
+				: await MdtDom.applySectionsToMdt(finalPayload, currentSettings);
 
 			if (!res?.ok) {
 				setInlineBusy(false);
@@ -466,7 +520,13 @@
 					return;
 				}
 
-				await applySectionsWithFeedback(parsed, { showSuccessToast: true, streamSession, usageSummary, truncated });
+				await applySectionsWithFeedback(parsed, {
+					showSuccessToast: true,
+					streamSession,
+					usageSummary,
+					truncated,
+					templateMeta: params.templateMeta || null
+				});
 				return;
 			}
 			if (msg.type === 'aborted') {
@@ -711,6 +771,15 @@
 		autoBtn.innerHTML = `<span class="tk-btn-label">${tr('inlineAutoComplete')}</span>`;
 		autoBtn.addEventListener('click', handleInlineAutoComplete);
 
+		const suspectsBtn = document.createElement('button');
+		suspectsBtn.type = 'button';
+		suspectsBtn.className = 'tk-mdt-btn';
+		suspectsBtn.dataset.tkAction = 'suspects';
+		suspectsBtn.textContent = tr('inlineSuspects');
+		suspectsBtn.title = 'Baca daftar Criminals lalu isi Processed Suspect di MDT';
+		suspectsBtn.hidden = true;
+		suspectsBtn.addEventListener('click', handleInlineFillSuspects);
+
 		const undoBtn = document.createElement('button');
 		undoBtn.type = 'button';
 		undoBtn.className = 'tk-mdt-btn tk-mdt-btn-undo';
@@ -729,6 +798,7 @@
 		panelBtn.addEventListener('click', () => openSidePanel('editor'));
 
 		actions.appendChild(autoBtn);
+		actions.appendChild(suspectsBtn);
 		actions.appendChild(undoBtn);
 		actions.appendChild(panelBtn);
 
@@ -746,10 +816,24 @@
 		refreshInlineBarContext();
 	}
 
+	let lastSuspectsCheckAt = 0;
+
 	function scheduleScan(force = false) {
 		if (!force && inlineBarRef?.isConnected && window.location.href === lastObservedUrl) {
 			const localEditor = inlineBarRef.parentElement?.querySelector('.ql-editor');
-			if (!localEditor || localEditor === lastWatchedEditorEl) {
+			const editorChanged = Boolean(localEditor && localEditor !== lastWatchedEditorEl);
+			const now = Date.now();
+			let suspectsChanged = false;
+			if (!editorChanged && now - lastSuspectsCheckAt >= 600) {
+				lastSuspectsCheckAt = now;
+				const suspectsBtn = inlineBarRef.querySelector('[data-tk-action="suspects"]');
+				if (suspectsBtn) {
+					const crimCount = MdtDom.readCriminalsFromPage().criminals.length;
+					const expectedHidden = crimCount === 0;
+					suspectsChanged = suspectsBtn.hidden !== expectedHidden || (!expectedHidden && !suspectsBtn.textContent.includes(`(${crimCount})`));
+				}
+			}
+			if (!editorChanged && !suspectsChanged) {
 				return;
 			}
 		}
@@ -757,7 +841,7 @@
 		scanTimer = setTimeout(() => {
 			scanTimer = null;
 			injectInlineControls(force);
-		}, force ? 40 : 180);
+		}, force ? 40 : 200);
 	}
 
 	// Side Panel <-> MDT Content Script RPC bridge
@@ -792,8 +876,35 @@
 			return true;
 		}
 
+		if (msg.type === 'MDT_READ_CRIMINALS') {
+			MdtDom.readNarrativeFromPage()
+				.catch(() => null)
+				.then((pulled) => {
+					const data = MdtDom.readCriminalsFromPage();
+					const defaultProcessedBy = Parser.formatProcessedByLabel(
+						currentSettings.officerProfile,
+						data.loggedInOfficer,
+						pulled?.templateMeta || {}
+					);
+					sendResponse({ ok: true, ...data, defaultProcessedBy });
+				});
+			return true;
+		}
+
+		if (msg.type === 'MDT_APPLY_SUSPECTS') {
+			MdtDom.applyProcessedSuspectsToMdt(msg.lines, currentSettings)
+				.then((res) => {
+					flashAppliedFeedback();
+					refreshInlineBarContext();
+					sendResponse({ ok: true, count: res.count, canUndo: res.canUndo });
+				})
+				.catch((err) => sendResponse({ ok: false, message: err?.message || String(err) }));
+			return true;
+		}
+
 		if (msg.type === 'MDT_APPLY_SECTIONS') {
-			MdtDom.applySectionsToMdt(msg.sections, currentSettings)
+			const payload = attachAutoProcessedSuspects(msg.sections, msg.templateMeta || null);
+			MdtDom.applySectionsToMdt(payload, currentSettings)
 				.then((res) => {
 					flashAppliedFeedback();
 					refreshInlineBarContext();
@@ -849,9 +960,10 @@
 				try {
 					const session = panelStreamSession;
 					panelStreamSession = null;
+					const payload = attachAutoProcessedSuspects(msg.sections, msg.templateMeta || null);
 					const res = session
-						? await session.finish(msg.sections)
-						: await MdtDom.applySectionsToMdt(msg.sections, currentSettings);
+						? await session.finish(payload)
+						: await MdtDom.applySectionsToMdt(payload, currentSettings);
 					if (res?.ok) {
 						flashAppliedFeedback();
 					}

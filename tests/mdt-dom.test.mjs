@@ -780,3 +780,98 @@ test('finish() and applySectionsToMdt reject empty parsed outputs instead of rep
 	assert.equal(res.ok, false);
 	assert.equal(res.reason, 'empty');
 });
+
+test('readCriminalsFromPage and applyProcessedSuspectsViaDomFallback match live iMe MDT incident DOM', async () => {
+	const dom = installMinimalDom({ simulateQuillClipboardPaste: true });
+	const editorHtml = [
+		'<p><strong>Narrative:</strong></p>',
+		'<p>Patrol summary.</p>',
+		'<p></p>',
+		'<p><strong>Processed Suspect :</strong></p>',
+		'<p>Suspect Name A - Processed by #XXX Officer/Deputy Name</p>',
+		'<p>Suspect Name B - Processed by #XXX Officer/Deputy Name</p>',
+		'<p>__</p>',
+		'<p></p>',
+		'<p><strong>Approval by Supervisor :</strong></p>',
+		'<p></p>'
+	].join('');
+	const editorEl = dom.createEditor(editorHtml);
+
+	// Mount realistic iMe MDT topbar officer badge + right-column Criminals section
+	const rootEl = editorEl.closest('.card').parentNode;
+
+	const topbar = document.createElement('div');
+	topbar.classList.add('topbar-right');
+	const ob = document.createElement('div');
+	ob.classList.add('officer-badge');
+	const oname = document.createElement('span');
+	oname.classList.add('officer-name');
+	oname.textContent = 'Mat Anee';
+	ob.appendChild(oname);
+	topbar.appendChild(ob);
+	rootEl.appendChild(topbar);
+
+	const crimSec = document.createElement('div');
+	crimSec.classList.add('section');
+	const secHead = document.createElement('div');
+	secHead.classList.add('section-header');
+	secHead.textContent = 'Criminals';
+	crimSec.appendChild(secHead);
+
+	const addCriminalCard = (name, id, processedOn) => {
+		const c = document.createElement('div');
+		c.classList.add('card');
+		const info = document.createElement('div');
+		const nameDiv = document.createElement('div');
+		nameDiv.setAttribute('style', 'font-weight: 600; font-size: 14px;');
+		nameDiv.textContent = name;
+		const idDiv = document.createElement('div');
+		idDiv.textContent = `ID: ${id}`;
+		info.appendChild(nameDiv);
+		info.appendChild(idDiv);
+		c.appendChild(info);
+
+		const lbl = document.createElement('label');
+		const tog = document.createElement('div');
+		tog.classList.add('toggle');
+		tog.className = processedOn ? 'toggle active' : 'toggle ';
+		lbl.appendChild(tog);
+		lbl.appendChild(document.createTextNode(' Processed'));
+		c.appendChild(lbl);
+		crimSec.appendChild(c);
+	};
+
+	addCriminalCard('ParagaS JagindaS', 'A1B2C3', true);
+	addCriminalCard('Bido Saputra', 'F8U4ELL5', false);
+	rootEl.appendChild(crimSec);
+
+	const MdtDom = require('../src/content/mdt-dom.js');
+	const Parser = require('../src/shared/report-parser.js');
+	const scraped = MdtDom.readCriminalsFromPage();
+
+	assert.equal(scraped.foundSection, true);
+	assert.equal(scraped.loggedInOfficer, 'Mat Anee');
+	assert.equal(scraped.criminals.length, 2);
+	assert.deepEqual(
+		scraped.criminals.map(c => ({ name: c.name, citizenId: c.citizenId, processed: c.processed })),
+		[
+			{ name: 'ParagaS JagindaS', citizenId: 'A1B2C3', processed: true },
+			{ name: 'Bido Saputra', citizenId: 'F8U4ELL5', processed: false }
+		]
+	);
+
+	const lines = Parser.formatProcessedSuspectLines(scraped.criminals, '#4021 Deputy Mat Anee');
+	await MdtDom.applyProcessedSuspectsViaDomFallback(editorEl, lines, { useClipboard: true });
+
+	assert.deepEqual(dom.editorToLines(editorEl), [
+		'Narrative:',
+		'Patrol summary.',
+		'',
+		'Processed Suspect :',
+		'ParagaS JagindaS - Processed by #4021 Deputy Mat Anee',
+		'Bido Saputra - Processed by #4021 Deputy Mat Anee',
+		'',
+		'Approval by Supervisor :',
+		''
+	]);
+});

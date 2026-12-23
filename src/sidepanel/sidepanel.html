@@ -193,6 +193,26 @@
 
 				<div id="spDiffPane" class="tk-diff-wrap" hidden></div>
 			</div>
+
+			<!-- PROCESSED SUSPECTS CARD (from MDT Criminals section) -->
+			<div class="tk-card" id="spSuspectsCard" hidden>
+				<div class="tk-card-head">
+					<span><span id="spSuspectsTitle">Processed Suspect</span> <span class="tk-muted" id="spSuspectsCount">0</span></span>
+					<div class="tk-row">
+						<button type="button" class="tk-btn tk-btn-xs" id="spRefreshSuspectsBtn" title="Refresh Criminals">↻</button>
+						<button type="button" class="tk-btn tk-btn-sm tk-btn-primary" id="spFillSuspectsBtn" disabled>Isi Suspects ke MDT</button>
+					</div>
+				</div>
+				<div class="tk-row">
+					<span class="tk-muted" id="spProcessedByLbl">Diproses oleh:</span>
+					<input type="text" class="tk-ctrl" id="spProcessedByInput" style="flex:1;" placeholder="#XXX Officer/Deputy Name" spellcheck="false">
+				</div>
+				<label class="tk-check">
+					<input type="checkbox" id="spOnlyProcessedChk">
+					<span id="spOnlyProcessedLbl">Hanya yang toggle Processed</span>
+				</label>
+				<div class="sp-suspect-list" id="spSuspectList"></div>
+			</div>
 		</div>
 
 		<!-- HISTORY TAB -->
@@ -269,6 +289,7 @@
 				<span class="tk-field-label" id="spBehaviorTitle">Perilaku Auto-Edit MDT</span>
 				<label class="tk-check"><input type="checkbox" id="spSetAutoJoin"> <span id="spOptAutoJoin"></span></label>
 				<label class="tk-check"><input type="checkbox" id="spSetStreamEdit"> <span id="spOptStreamEdit"></span></label>
+				<label class="tk-check"><input type="checkbox" id="spSetAutoFillSuspects"> <span id="spOptAutoFillSuspects"></span></label>
 				<label class="tk-check"><input type="checkbox" id="spSetAutoLeave"> <span id="spOptAutoLeave"></span></label>
 				<label class="tk-check"><input type="checkbox" id="spSetStrictMin"> <span id="spOptStrictMin"></span></label>
 			</div>

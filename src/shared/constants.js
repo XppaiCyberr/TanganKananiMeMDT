@@ -43,6 +43,7 @@
 		autoJoinEditor: true,
 		autoApplyOnGenerate: true,
 		streamEditToMdt: true,
+		autoFillProcessedSuspects: true,
 		strictMinWords: false,
 		autoLeaveAfterApply: false,
 		drawerDocked: true,

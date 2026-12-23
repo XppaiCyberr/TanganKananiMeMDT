@@ -80,6 +80,240 @@
 		return children.find(c => /\bDescription\b/i.test(c.textContent || '')) || null;
 	}
 
+	function readLoggedInOfficerFromPage() {
+		const selectors = [
+			'.topbar-right .officer-badge .officer-name',
+			'.officer-badge .officer-name',
+			'.officer-name'
+		];
+		for (const sel of selectors) {
+			const el = document.querySelector(sel);
+			const txt = Parser.normalizeLineText(el?.textContent || '');
+			if (txt) return txt;
+		}
+		return '';
+	}
+
+	function isToggleElActive(labelEl) {
+		if (!labelEl) return false;
+		const toggleEl = labelEl.querySelector('.toggle');
+		if (toggleEl) {
+			const cls = String(toggleEl.className || '');
+			if (/\b(on|active|checked|enabled|selected|toggled)\b/i.test(cls)) return true;
+			if (toggleEl.getAttribute?.('aria-checked') === 'true') return true;
+		}
+		const chk = labelEl.querySelector('input[type="checkbox"]');
+		if (chk && chk.checked) return true;
+		return false;
+	}
+
+	function extractCriminalFromCard(card) {
+		if (!card) return null;
+		let name = '';
+		let citizenId = '';
+
+		// Primary strategy: find the "ID: XXXXX" element and read its preceding sibling (exact iMe MDT structure)
+		const divs = [...card.querySelectorAll('div')];
+		for (const div of divs) {
+			if (div.children && div.children.length > 0) continue;
+			const txt = Parser.normalizeLineText(div.textContent || '');
+			const idMatch = txt.match(/^ID:\s*([A-Z0-9_-]+)$/i);
+			if (idMatch) {
+				citizenId = idMatch[1];
+				const prev = div.previousElementSibling;
+				const prevTxt = Parser.normalizeLineText(prev?.textContent || '');
+				if (prevTxt && !/^ID:/i.test(prevTxt)) {
+					name = prevTxt;
+				}
+				break;
+			}
+		}
+
+		// Fallback strategy: first bold/header div inside card
+		if (!name) {
+			for (const div of divs) {
+				if (div.children && div.children.length > 0) continue;
+				const styleAttr = String(div.getAttribute?.('style') || '');
+				if (/font-weight\s*:\s*(600|700|bold)/i.test(styleAttr)) {
+					const txt = Parser.normalizeLineText(div.textContent || '');
+					if (txt && !/^ID:/i.test(txt)) {
+						name = txt;
+						break;
+					}
+				}
+			}
+		}
+
+		if (!name) return null;
+
+		let warrant = false;
+		let processed = false;
+		let pleadGuilty = false;
+		const labels = [...card.querySelectorAll('label')];
+		for (const lbl of labels) {
+			const txt = Parser.normalizeLineText(lbl.textContent || '');
+			const on = isToggleElActive(lbl);
+			if (/\bwarrant\b/i.test(txt)) warrant = on;
+			else if (/\bprocessed\b/i.test(txt)) processed = on;
+			else if (/\bplead\s+guilty\b/i.test(txt)) pleadGuilty = on;
+		}
+
+		return { name, citizenId, warrant, processed, pleadGuilty };
+	}
+
+	function readCriminalsFromPage() {
+		const sections = [...document.querySelectorAll('.section')];
+		const crimSection = sections.find(sec => {
+			const header = sec.querySelector('.section-header');
+			return header && /\bCriminals\b/i.test(header.textContent || '');
+		}) || null;
+
+		const loggedInOfficer = readLoggedInOfficerFromPage();
+		if (!crimSection) {
+			return { foundSection: false, criminals: [], loggedInOfficer };
+		}
+
+		const cards = [...crimSection.querySelectorAll('.card')];
+		const seen = new Set();
+		const criminals = [];
+		for (const card of cards) {
+			const item = extractCriminalFromCard(card);
+			if (!item) continue;
+			const key = item.name.toLowerCase().replace(/\s+/g, ' ');
+			if (seen.has(key)) continue;
+			seen.add(key);
+			criminals.push(item);
+		}
+
+		return {
+			foundSection: true,
+			criminals,
+			loggedInOfficer
+		};
+	}
+
+	function createPlainParagraphElements(linesList, trailingBlank = false) {
+		const frag = document.createDocumentFragment();
+		for (const line of (Array.isArray(linesList) ? linesList : [])) {
+			const txt = Parser.normalizeLineText(line);
+			if (!txt) continue;
+			const pEl = document.createElement('p');
+			pEl.appendChild(document.createTextNode(txt));
+			frag.appendChild(pEl);
+		}
+		if (trailingBlank) {
+			frag.appendChild(createBlankParagraphEl());
+		}
+		return frag;
+	}
+
+	async function applyProcessedSuspectsViaDomFallback(editorEl, suspectLines, options = {}) {
+		const incoming = Array.isArray(suspectLines)
+			? suspectLines.map(Parser.normalizeLineText).filter(l => !Parser.isProcessedSuspectPlaceholder(l))
+			: [];
+		if (!incoming.length) return { method: 'dom-noop', count: 0 };
+
+		const useClipboard = options.useClipboard !== false;
+		const { headers } = findDomSectionSpans(editorEl);
+		const psIdx = headers.findIndex(h => h.header.kind === 'other' && Parser.isProcessedSuspectHeader(h.el.textContent || ''));
+
+		if (psIdx !== -1) {
+			const headerEl = headers[psIdx].el;
+			const nextHeaderEl = headers[psIdx + 1]?.el || null;
+			const children = [...editorEl.children];
+			const startIdx = children.indexOf(headerEl) + 1;
+			const endIdx = nextHeaderEl ? children.indexOf(nextHeaderEl) : children.length;
+			const existingLines = children.slice(startIdx, endIdx).map(el => el.textContent || '');
+			const merged = Parser.mergeProcessedSuspectLines(existingLines, incoming);
+			if (!merged.length) return { method: 'dom-noop', count: 0 };
+
+			const trailingBlank = Boolean(nextHeaderEl);
+			const res = await replaceSpanWithPayload(editorEl, headerEl, nextHeaderEl, () => ({
+				html: merged.map(l => `<p>${Parser.escHtml(l)}</p>`).join('') + (trailingBlank ? '<p><br></p>' : ''),
+				plain: merged.join('\n') + (trailingBlank ? '\n\n' : '\n'),
+				createFragment: () => createPlainParagraphElements(merged, trailingBlank)
+			}), { useClipboard });
+
+			// Ensure cleanly 1 blank line before next header (e.g. Approval by Supervisor) if clipboard paste stripped it
+			if (nextHeaderEl && nextHeaderEl.isConnected) {
+				const prevSib = nextHeaderEl.previousElementSibling;
+				if (prevSib && !isBlankBlockEl(prevSib)) {
+					editorEl.insertBefore(createBlankParagraphEl(), nextHeaderEl);
+				}
+			}
+			if (!res.usedClipboard) {
+				editorEl.dispatchEvent(new InputEvent('input', { bubbles: true }));
+			}
+			return { method: res.usedClipboard ? 'dom-clipboard' : 'dom-fallback', count: merged.length };
+		}
+
+		// Header missing: insert right before Approval by Supervisor, or append at bottom
+		const approvalEntry = headers.find(h => h.header.kind === 'other' && Parser.isApprovalHeader(h.el.textContent || ''));
+		const frag = document.createDocumentFragment();
+		frag.appendChild(createHeaderElement('Processed Suspect :'));
+		frag.appendChild(createPlainParagraphElements(incoming, Boolean(approvalEntry)));
+
+		if (approvalEntry?.el?.isConnected) {
+			const prevSib = approvalEntry.el.previousElementSibling;
+			if (prevSib && !isBlankBlockEl(prevSib)) {
+				editorEl.insertBefore(createBlankParagraphEl(), approvalEntry.el);
+			}
+			editorEl.insertBefore(frag, approvalEntry.el);
+		} else {
+			if (editorEl.lastElementChild && !isBlankBlockEl(editorEl.lastElementChild)) {
+				editorEl.appendChild(createBlankParagraphEl());
+			}
+			editorEl.appendChild(frag);
+		}
+		editorEl.dispatchEvent(new InputEvent('input', { bubbles: true }));
+		return { method: 'dom-insert', count: incoming.length };
+	}
+
+	async function applyProcessedSuspectsToMdt(suspectLines, options = {}) {
+		const incoming = Array.isArray(suspectLines)
+			? suspectLines.map(Parser.normalizeLineText).filter(l => !Parser.isProcessedSuspectPlaceholder(l))
+			: [];
+		if (!incoming.length) {
+			throw new Error('Tidak ada data suspect untuk diisi ke Processed Suspect.');
+		}
+
+		const autoJoin = options.autoJoinEditor !== false;
+		const autoLeave = Boolean(options.autoLeaveAfterApply);
+		const ctx = await ensureEditorJoined(autoJoin);
+		const preHtml = ctx.editorEl.innerHTML;
+		const quillState = await callPageBridge('READ_QUILL');
+		const hasQuill = Boolean(quillState?.ok && quillState.hasQuill);
+
+		setUndoSnapshot(ctx.incidentUrl, hasQuill
+			? { type: 'quill-delta', ops: quillState.ops, incidentUrl: ctx.incidentUrl }
+			: { type: 'dom-html', html: preHtml, incidentUrl: ctx.incidentUrl });
+
+		let method = 'dom-fallback';
+		if (hasQuill) {
+			const ops = Parser.planProcessedSuspectDeltaOps(quillState.text, incoming);
+			if (!ops.length) {
+				throw new Error('Processed Suspect sudah lengkap atau tidak ada perubahan.');
+			}
+			const applyRes = await callPageBridge('APPLY_DELTA_OPS', { ops, preserveFocus: false });
+			if (!applyRes?.ok) {
+				throw new Error(applyRes?.error || 'Gagal memperbarui Processed Suspect di Quill.');
+			}
+			method = applyRes.method || 'quill-delta';
+		} else {
+			const res = await applyProcessedSuspectsViaDomFallback(ctx.editorEl, incoming, { useClipboard: true });
+			method = res.method;
+		}
+
+		await maybeAutoLeave(autoLeave);
+		return {
+			ok: true,
+			count: incoming.length,
+			method,
+			canUndo: hasUndoSnapshot(ctx.incidentUrl),
+			incidentId: ctx.incidentId
+		};
+	}
+
 	function extractIncidentMeta() {
 		const urlMatch = window.location.pathname.match(/\/incident\/(\d+)/i);
 		let incidentId = urlMatch ? urlMatch[1] : '';
@@ -711,6 +945,10 @@
 		}
 
 		const gapsFixed = normalizeSectionGaps(editorEl);
+		if (Array.isArray(sections?.processedSuspects) && sections.processedSuspects.length) {
+			await applyProcessedSuspectsViaDomFallback(editorEl, sections.processedSuspects, { useClipboard });
+			directDomChanged = true;
+		}
 		if (directDomChanged || insertedMissingHeaders || gapsFixed) {
 			editorEl.dispatchEvent(new InputEvent('input', { bubbles: true }));
 			if (useClipboard) await sleep(25);
@@ -1033,7 +1271,8 @@
 					(finalSections?.pc || '') !== lastRendered.pc ||
 					(finalSections?.narrative || '') !== lastRendered.narrative ||
 					tacs.length !== lastRendered.tacs.size ||
-					tacs.some(t => lastRendered.tacs.get(t.num) !== t.text);
+					tacs.some(t => lastRendered.tacs.get(t.num) !== t.text) ||
+					(Array.isArray(finalSections?.processedSuspects) && finalSections.processedSuspects.length > 0);
 				if (needsFinalDelta) {
 					const committed = await commitSectionsToPreparedTarget(target, finalSections, {
 						useClipboard: true,
@@ -1116,7 +1355,11 @@
 		readEditorState,
 		readNarrativeFromPage,
 		readExistingSectionsFromPage,
+		readLoggedInOfficerFromPage,
+		readCriminalsFromPage,
 		applySectionsToMdt,
+		applyProcessedSuspectsToMdt,
+		applyProcessedSuspectsViaDomFallback,
 		createStreamApplySession,
 		applySectionsViaDomFallback,
 		normalizeSectionGaps,

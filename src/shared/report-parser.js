@@ -417,8 +417,210 @@
 		if (/^#0+$/i.test(c)) return true;
 		if (/^XXX\b/i.test(c)) return true;
 		if (/^\*notes\s*:/i.test(c)) return true;
-		if (/^suspect\s+name\s+a\s*-\s*processed\s+by\s+#xxx/i.test(c)) return true;
+		if (/^suspect\s+name\s+[a-z0-9]+\s*-\s*processed\s+by\b/i.test(c)) return true;
 		return false;
+	}
+
+	function isProcessedSuspectHeader(line) {
+		const cleaned = normalizeLineText(line).replace(/^\*{1,2}|\*{1,2}$/g, '').trim();
+		return /^processed\s+suspects?\s*:?$/i.test(cleaned);
+	}
+
+	function isApprovalHeader(line) {
+		const cleaned = normalizeLineText(line).replace(/^\*{1,2}|\*{1,2}$/g, '').trim();
+		return /^(?:approval\s+by\s+supervisor|supervisor\s+approval)\s*:?$/i.test(cleaned);
+	}
+
+	function isProcessedSuspectPlaceholder(line) {
+		const c = normalizeLineText(line);
+		if (!c || isPlaceholderLine(c)) return true;
+		if (/^suspect\s+name\s+[a-z0-9]+\s*-\s*processed\s+by\b/i.test(c)) return true;
+		if (/^suspect\s+name\s+[a-z0-9]*$/i.test(c)) return true;
+		return false;
+	}
+
+	function extractSuspectKeyFromLine(line) {
+		const c = normalizeLineText(line).replace(/^[-•*\d.)\s]+/, '').trim();
+		if (!c) return '';
+		const dashIdx = c.search(/\s*[-–—]\s*processed\s+by\b/i);
+		const rawName = dashIdx >= 0 ? c.slice(0, dashIdx) : c;
+		return rawName.trim().toLowerCase().replace(/\s+/g, ' ');
+	}
+
+	function formatProcessedByLabel(officerProfile = {}, domOfficerName = '', templateMeta = {}) {
+		const prof = officerProfile && typeof officerProfile === 'object' ? officerProfile : {};
+		const firstResp = normalizeLineText(templateMeta?.firstResponder || '');
+
+		let badge = normalizeLineText(prof.badge || '');
+		if (!badge && firstResp) {
+			const bm = firstResp.match(/#([0-9]{1,6})\b/);
+			if (bm && !/^0+$/.test(bm[1])) {
+				badge = `#${bm[1]}`;
+			}
+		}
+		if (badge) {
+			if (!badge.startsWith('#')) badge = `#${badge}`;
+		} else {
+			badge = '#XXX';
+		}
+
+		let rank = normalizeLineText(prof.rank || '');
+		if (!rank && firstResp) {
+			const rm = firstResp.match(/\b(Chief|Assistant Chief|Commander|Captain|Capt\.?|Lieutenant|Lt\.?|Sergeant|Sgt\.?|Corporal|Cpl\.?|Senior Deputy|Deputy|Senior Officer|Officer|Trooper|Cadet|Detective|Det\.?)\b/i);
+			if (rm) rank = rm[1];
+		}
+
+		let name = normalizeLineText(prof.name || '') || normalizeLineText(domOfficerName || '');
+		if (!name && firstResp) {
+			const stripped = firstResp.replace(/#[0-9]+\s*/g, '').replace(rank ? new RegExp(`^${rank.replace('.', '\\.')}\\s*`, 'i') : /^$/, '').trim();
+			if (stripped && !/^officer\/deputy\s+name$/i.test(stripped)) {
+				name = stripped;
+			}
+		}
+		if (!name) name = 'Officer/Deputy Name';
+
+		return [badge, rank, name].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+	}
+
+	function formatProcessedSuspectLines(suspectNames, officerLabel) {
+		const officer = normalizeLineText(officerLabel || '') || '#XXX Officer/Deputy Name';
+		const seen = new Set();
+		const out = [];
+		for (const item of (Array.isArray(suspectNames) ? suspectNames : [])) {
+			const name = normalizeLineText(typeof item === 'string' ? item : item?.name);
+			if (!name) continue;
+			const key = name.toLowerCase().replace(/\s+/g, ' ');
+			if (seen.has(key)) continue;
+			seen.add(key);
+			out.push(`${name} - Processed by ${officer}`);
+		}
+		return out;
+	}
+
+	function mergeProcessedSuspectLines(existingLines, newLines) {
+		const merged = [];
+		const seenKeys = new Set();
+
+		for (const line of (Array.isArray(existingLines) ? existingLines : [])) {
+			const cleaned = normalizeLineText(line);
+			if (isProcessedSuspectPlaceholder(cleaned)) continue;
+			const key = extractSuspectKeyFromLine(cleaned);
+			if (!key || seenKeys.has(key)) continue;
+			seenKeys.add(key);
+			merged.push(cleaned);
+		}
+
+		for (const line of (Array.isArray(newLines) ? newLines : [])) {
+			const cleaned = normalizeLineText(line);
+			if (isProcessedSuspectPlaceholder(cleaned)) continue;
+			const key = extractSuspectKeyFromLine(cleaned);
+			if (!key || seenKeys.has(key)) continue;
+			seenKeys.add(key);
+			merged.push(cleaned);
+		}
+
+		return merged;
+	}
+
+	function buildPlainLinesDeltaOps(linesList, trailingBlank = false) {
+		const ops = [];
+		for (const line of (Array.isArray(linesList) ? linesList : [])) {
+			const txt = normalizeLineText(line);
+			if (!txt) continue;
+			ops.push({ insert: txt });
+			ops.push({ insert: '\n' });
+		}
+		if (trailingBlank) {
+			ops.push({ insert: '\n' });
+		}
+		return ops;
+	}
+
+	function planProcessedSuspectReplacement(raw, lines, spans, suspectLines, editableEnd) {
+		const incoming = Array.isArray(suspectLines)
+			? suspectLines.map(normalizeLineText).filter(l => !isProcessedSuspectPlaceholder(l))
+			: [];
+		if (!incoming.length) return null;
+
+		const clampEnd = (offset) => Math.min(offset, editableEnd);
+		const processedSpan = spans.find(s => s.kind === 'other' && isProcessedSuspectHeader(s.headerLine.text));
+
+		if (processedSpan) {
+			const existingBody = [];
+			for (let i = processedSpan.bodyStartLineIndex; i < processedSpan.bodyEndLineIndex; i++) {
+				existingBody.push(lines[i]?.text || '');
+			}
+			const merged = mergeProcessedSuspectLines(existingBody, incoming);
+			if (!merged.length) return null;
+			const end = clampEnd(processedSpan.bodyEndOffset);
+			const trailingBlank = Boolean(processedSpan.nextHeader);
+			return {
+				start: processedSpan.bodyStartOffset,
+				deleteLen: Math.max(0, end - processedSpan.bodyStartOffset),
+				insertOps: buildPlainLinesDeltaOps(merged, trailingBlank),
+				mergedLines: merged
+			};
+		}
+
+		const approvalSpan = spans.find(s => s.kind === 'other' && isApprovalHeader(s.headerLine.text));
+		if (approvalSpan) {
+			const insertOps = [];
+			if (approvalSpan.headerLine.index > 0) {
+				const prevLine = lines[approvalSpan.headerLine.index - 1];
+				if (prevLine && !isPlaceholderLine(prevLine.text)) {
+					insertOps.push({ insert: '\n' });
+				}
+			}
+			insertOps.push(
+				{ insert: 'Processed Suspect :', attributes: { bold: true } },
+				{ insert: '\n' },
+				...buildPlainLinesDeltaOps(incoming, true)
+			);
+			return {
+				start: approvalSpan.headerLine.start,
+				deleteLen: 0,
+				insertOps,
+				mergedLines: incoming
+			};
+		}
+
+		const insertOps = [];
+		if (editableEnd > 0 && !raw.slice(0, editableEnd).endsWith('\n\n')) {
+			insertOps.push({ insert: raw.slice(0, editableEnd).endsWith('\n') ? '\n' : '\n\n' });
+		}
+		insertOps.push(
+			{ insert: 'Processed Suspect :', attributes: { bold: true } },
+			{ insert: '\n' },
+			...buildPlainLinesDeltaOps(incoming, false)
+		);
+		return {
+			start: editableEnd,
+			deleteLen: 0,
+			insertOps,
+			mergedLines: incoming
+		};
+	}
+
+	function planProcessedSuspectDeltaOps(docText, suspectLines) {
+		const raw = String(docText || '').replace(/\r\n/g, '\n');
+		const lines = indexDocumentLines(raw);
+		const spans = findSectionSpans(lines);
+		const editableEnd = raw.endsWith('\n') ? Math.max(0, raw.length - 1) : raw.length;
+		const rep = planProcessedSuspectReplacement(raw, lines, spans, suspectLines, editableEnd);
+		if (!rep) return [];
+
+		if (raw.endsWith('\n') && rep.start + rep.deleteLen === editableEnd && rep.insertOps.length >= 2) {
+			const tail = rep.insertOps[rep.insertOps.length - 1];
+			if (tail && tail.insert === '\n' && !tail.attributes) {
+				rep.insertOps.pop();
+			}
+		}
+
+		const deltaOps = [];
+		if (rep.start > 0) deltaOps.push({ retain: rep.start });
+		if (rep.deleteLen > 0) deltaOps.push({ delete: rep.deleteLen });
+		for (const op of rep.insertOps) deltaOps.push(op);
+		return deltaOps;
 	}
 
 	function extractTemplateMeta(docText) {
@@ -663,6 +865,21 @@
 			}
 		}
 
+		// Optional atomic Processed Suspect update in the same Delta pass
+		if (Array.isArray(sections?.processedSuspects) && sections.processedSuspects.length) {
+			const psRep = planProcessedSuspectReplacement(raw, lines, spans, sections.processedSuspects, editableEnd);
+			if (psRep) {
+				if (replacements.length > 0 && psRep.start === editableEnd && editableEnd === 0) {
+					psRep.insertOps.unshift({ insert: '\n' });
+				}
+				replacements.push({
+					start: psRep.start,
+					deleteLen: psRep.deleteLen,
+					insertOps: psRep.insertOps
+				});
+			}
+		}
+
 		// Sort ascending by start; merge or order cleanly
 		replacements.sort((a, b) => a.start - b.start);
 
@@ -749,6 +966,13 @@
 		extractNarrativeNotes,
 		extractExistingSections,
 		extractTemplateMeta,
+		isProcessedSuspectHeader,
+		isApprovalHeader,
+		isProcessedSuspectPlaceholder,
+		formatProcessedByLabel,
+		formatProcessedSuspectLines,
+		mergeProcessedSuspectLines,
+		planProcessedSuspectDeltaOps,
 		buildBodyDeltaOps,
 		planQuillDeltaOps,
 		buildFullReportHtml,

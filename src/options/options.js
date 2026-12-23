@@ -34,6 +34,7 @@
 		$('lblAutoJoin').textContent = tr('optAutoJoin');
 		$('lblAutoApply').textContent = tr('autoFillChk');
 		$('lblStreamEdit').textContent = tr('optStreamEdit');
+		$('lblAutoFillSuspects').textContent = tr('optAutoFillSuspects');
 		$('lblAutoLeave').textContent = tr('optAutoLeave');
 		$('lblStrictMin').textContent = tr('optStrictMin');
 		$('saveBtn').textContent = tr('saveSettings');
@@ -187,6 +188,7 @@
 			autoJoinEditor: $('autoJoinChk').checked,
 			autoApplyOnGenerate: $('autoApplyChk').checked,
 			streamEditToMdt: $('streamEditChk').checked,
+			autoFillProcessedSuspects: $('autoFillSuspectsChk').checked,
 			autoLeaveAfterApply: $('autoLeaveChk').checked,
 			strictMinWords: $('strictMinChk').checked,
 			officerProfile: {
@@ -220,6 +222,7 @@
 		$('autoJoinChk').checked = s.autoJoinEditor !== false;
 		$('autoApplyChk').checked = s.autoApplyOnGenerate !== false;
 		$('streamEditChk').checked = s.streamEditToMdt !== false;
+		$('autoFillSuspectsChk').checked = s.autoFillProcessedSuspects !== false;
 		$('autoLeaveChk').checked = Boolean(s.autoLeaveAfterApply);
 		$('strictMinChk').checked = Boolean(s.strictMinWords);
 		setDirty(false);
@@ -239,7 +242,7 @@
 	for (const id of [
 		'execMode', 'modelSelect', 'langSelect', 'phpProxyUrl',
 		'profRank', 'profName', 'profBadge', 'profCallsign', 'profDept',
-		'autoJoinChk', 'autoApplyChk', 'streamEditChk', 'autoLeaveChk', 'strictMinChk'
+		'autoJoinChk', 'autoApplyChk', 'streamEditChk', 'autoFillSuspectsChk', 'autoLeaveChk', 'strictMinChk'
 	]) {
 		$(id).addEventListener('change', () => setDirty(true));
 		$(id).addEventListener('input', () => setDirty(true));
