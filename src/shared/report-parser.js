@@ -33,13 +33,50 @@
 		return cleaned;
 	}
 
-	function parseUnifiedToSections(rawText, isStreaming = false, tacHints = []) {
-		const text = String(rawText || '');
+	function stripThinkBlocks(rawText) {
+		return String(rawText || '')
+			.replace(/<think>[\s\S]*?<\/think>/gi, '')
+			.replace(/<think>[\s\S]*$/gi, '');
+	}
 
-		const rsRegex = /(?:^|\n)[ \t*#0-9.)]*(?:Reasonable\s+Suspicion|Kecurigaan\s+(?:yang\s+)?(?:Beralasan|Berdasar|Masuk\s+Akal))[ \t*]*:[ \t]*/i;
-		const pcRegex = /(?:^|\n)[ \t*#0-9.)]*(?:(?:Officer\s+|Incident\s+)?Probable\s+Cause|Alasan\s+(?:yang\s+)?(?:Cukup|Beralasan)|Dasar\s+(?:yang\s+)?(?:Cukup|Kuat|Penangkapan)|Sebab\s+(?:yang\s+)?Cukup)[ \t*]*:[ \t]*/i;
-		const narRegex = /(?:^|\n)[ \t*#0-9.)]*(?:(?:Officer\s+|Incident\s+)?Narrative|Narasi(?:nya)?|Kronolog(?:i|is))[ \t*]*:[ \t]*/i;
-		const tacGlobalRegex = /(?:^|\n)[ \t*#0-9.)]*(?:POV[ \t]+)?TAC[- \t]*(\d+)[ \t*]*:[ \t]*/gi;
+	function sanitizeSectionBody(text) {
+		const raw = String(text || '').replace(/\r\n/g, '\n');
+		const lines = raw.split('\n');
+		const cleaned = [];
+		for (let i = 0; i < lines.length; i++) {
+			let line = lines[i].trim();
+			// Skip stray lines made solely of markdown stars, hashes, or horizontal rules
+			if (/^(?:\*{1,4}|#{1,4}|-{3,}|_{3,})$/.test(line)) continue;
+			// Strip unmatched leading "** " left over from bold headers
+			if (line.startsWith('**') && !line.slice(2).includes('**')) {
+				line = line.slice(2).trim();
+			}
+			// Strip leading list bullets only if stray before prose
+			if (line) {
+				cleaned.push(line);
+			}
+		}
+		return cleaned.join('\n').trim();
+	}
+
+	function hasAnySection(sections) {
+		if (!sections || typeof sections !== 'object') return false;
+		if (String(sections.rs || '').trim()) return true;
+		if (String(sections.pc || '').trim()) return true;
+		if (String(sections.narrative || '').trim()) return true;
+		if (Array.isArray(sections.tacs) && sections.tacs.some(t => String(t?.text || '').trim())) {
+			return true;
+		}
+		return false;
+	}
+
+	function parseUnifiedToSections(rawText, isStreaming = false, tacHints = []) {
+		const text = stripThinkBlocks(rawText);
+
+		const rsRegex = /(?:^|\n)[ \t*#0-9.)]*(?:Reasonable\s+Suspicion|Kecurigaan\s+(?:yang\s+)?(?:Beralasan|Berdasar|Masuk\s+Akal))[ \t*]*:[ \t*]*/i;
+		const pcRegex = /(?:^|\n)[ \t*#0-9.)]*(?:(?:Officer\s+|Incident\s+)?Probable\s+Cause|Alasan\s+(?:yang\s+)?(?:Cukup|Beralasan)|Dasar\s+(?:yang\s+)?(?:Cukup|Kuat|Penangkapan)|Sebab\s+(?:yang\s+)?Cukup)[ \t*]*:[ \t*]*/i;
+		const narRegex = /(?:^|\n)[ \t*#0-9.)]*(?:(?:Officer\s+|Incident\s+)?Narrative|Narasi(?:nya)?|Kronolog(?:i|is))[ \t*]*:[ \t*]*/i;
+		const tacGlobalRegex = /(?:^|\n)[ \t*#0-9.)]*(?:POV[ \t]+)?TAC[- \t]*(\d+)[ \t*]*:[ \t*]*/gi;
 
 		const rsMatch = rsRegex.exec(text);
 		const pcMatch = pcRegex.exec(text);
@@ -57,9 +94,10 @@
 			const end = pcMatch ? pcMatch.index : (narMatch ? narMatch.index : (firstTacMatch ? firstTacMatch.index : text.length));
 			if (end >= start) {
 				const slice = text.slice(start, end);
-				rs = isStreaming && !pcMatch
+				const cleaned = isStreaming && !pcMatch
 					? cleanStreamingTail(slice, ['Probable Cause:', 'Alasan yang Cukup:', 'Dasar Penangkapan:'])
 					: slice.trim();
+				rs = sanitizeSectionBody(cleaned);
 			}
 		}
 
@@ -68,9 +106,10 @@
 			const end = narMatch ? narMatch.index : (firstTacMatch ? firstTacMatch.index : text.length);
 			if (end >= start) {
 				const slice = text.slice(start, end);
-				pc = isStreaming && !narMatch
+				const cleaned = isStreaming && !narMatch
 					? cleanStreamingTail(slice, ['Narrative:', 'Narasi:', 'Kronologis:'])
 					: slice.trim();
+				pc = sanitizeSectionBody(cleaned);
 			}
 		}
 
@@ -80,9 +119,10 @@
 			if (end >= start) {
 				const slice = text.slice(start, end);
 				const firstTacNum = tacHints.length && tacHints[0]?.num ? tacHints[0].num : 1;
-				narrative = isStreaming && !firstTacMatch
+				const cleaned = isStreaming && !firstTacMatch
 					? cleanStreamingTail(slice, [`POV TAC-${firstTacNum}:`, `TAC-${firstTacNum}:`, 'POV TAC-1:', 'TAC-1:'])
 					: slice.trim();
+				narrative = sanitizeSectionBody(cleaned);
 			}
 		}
 
@@ -98,7 +138,7 @@
 				const cleaned = isStreaming && !nextMatch
 					? cleanStreamingTail(slice, [`POV TAC-${nextNum}:`, `TAC-${nextNum}:`])
 					: slice.trim();
-				tacs.push({ num: tacNum, text: cleaned });
+				tacs.push({ num: tacNum, text: sanitizeSectionBody(cleaned) });
 			}
 		}
 
@@ -143,6 +183,52 @@
 
 	function mdToHtmlBold(md) {
 		return escHtml(md).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+	}
+
+	function htmlNodeToMd(node) {
+		if (!node) return '';
+		if (node.nodeType === 3) {
+			return String(node.nodeValue || '').replace(/\u00A0/g, ' ');
+		}
+		if (node.nodeType !== 1) return '';
+		const tag = String(node.tagName || '').toUpperCase();
+		if (tag === 'BR') return '\n';
+		let inner = '';
+		for (const child of node.childNodes || []) {
+			inner += htmlNodeToMd(child);
+		}
+		if (tag === 'STRONG' || tag === 'B') {
+			const t = inner.trim();
+			if (!t) return inner;
+			const lead = inner.match(/^\s*/)[0];
+			const trail = inner.match(/\s*$/)[0];
+			return `${lead}**${t}**${trail}`;
+		}
+		if (tag === 'P' || tag === 'DIV') {
+			return `${inner}\n`;
+		}
+		return inner;
+	}
+
+	function htmlBoldToMd(elOrHtml) {
+		if (elOrHtml && typeof elOrHtml === 'object' && elOrHtml.childNodes) {
+			let out = '';
+			for (const child of elOrHtml.childNodes) {
+				out += htmlNodeToMd(child);
+			}
+			return out.replace(/\n{3,}/g, '\n\n').trim();
+		}
+		return String(elOrHtml || '')
+			.replace(/<(?:strong|b)\b[^>]*>([\s\S]*?)<\/(?:strong|b)>/gi, '**$1**')
+			.replace(/<br\s*\/?>/gi, '\n')
+			.replace(/<\/(?:p|div)>/gi, '\n')
+			.replace(/<[^>]+>/g, '')
+			.replace(/&lt;/g, '<')
+			.replace(/&gt;/g, '>')
+			.replace(/&quot;/g, '"')
+			.replace(/&amp;/g, '&')
+			.replace(/\n{3,}/g, '\n\n')
+			.trim();
 	}
 
 	function markdownToParagraphHtml(mdText, trailingBlank = false) {
@@ -323,6 +409,66 @@
 			.map(s => ({ num: s.num, text: collectBody(s) }))
 			.filter(t => t.text !== '');
 		return { rs, pc, narrative, tacs };
+	}
+
+	function isTemplateJunkValue(val) {
+		const c = normalizeLineText(val);
+		if (!c || isPlaceholderLine(c)) return true;
+		if (/^#0+$/i.test(c)) return true;
+		if (/^XXX\b/i.test(c)) return true;
+		if (/^\*notes\s*:/i.test(c)) return true;
+		if (/^suspect\s+name\s+a\s*-\s*processed\s+by\s+#xxx/i.test(c)) return true;
+		return false;
+	}
+
+	function extractTemplateMeta(docText) {
+		const raw = String(docText || '').replace(/\r\n/g, '\n');
+		const lines = indexDocumentLines(raw);
+		const spans = findSectionSpans(lines);
+		const meta = {
+			date: '',
+			unitResponding: '',
+			firstResponder: '',
+			mainPenalCode: '',
+			locationOccurred: '',
+			processedSuspect: ''
+		};
+
+		const readSpanValue = (span) => {
+			if (!span) return '';
+			const headerLine = normalizeLineText(span.headerLine.text);
+			const colonIdx = headerLine.indexOf(':');
+			const inlineVal = colonIdx >= 0 ? normalizeLineText(headerLine.slice(colonIdx + 1)) : '';
+			const bodyLines = [];
+			for (let i = span.bodyStartLineIndex; i < span.bodyEndLineIndex; i++) {
+				const l = normalizeLineText(lines[i]?.text || '');
+				if (!isTemplateJunkValue(l)) bodyLines.push(l);
+			}
+			if (inlineVal && !isTemplateJunkValue(inlineVal)) {
+				return [inlineVal, ...bodyLines].join(' ').trim();
+			}
+			return bodyLines.join(', ').trim();
+		};
+
+		for (const span of spans) {
+			if (span.kind !== 'other') continue;
+			const h = normalizeLineText(span.headerLine.text).replace(/^\*{1,2}|\*{1,2}$/g, '');
+			if (/^date\s*:/i.test(h) && !meta.date) {
+				meta.date = readSpanValue(span);
+			} else if (/^unit\s+responding\s*:/i.test(h) && !meta.unitResponding) {
+				meta.unitResponding = readSpanValue(span);
+			} else if (/^first\s+responder/i.test(h) && !meta.firstResponder) {
+				meta.firstResponder = readSpanValue(span);
+			} else if (/^main\s+penal\s+code\s*:?$/i.test(h) && !meta.mainPenalCode) {
+				meta.mainPenalCode = readSpanValue(span);
+			} else if (/^location\s+occur(?:red|ed)\s*:?$/i.test(h) && !meta.locationOccurred) {
+				meta.locationOccurred = readSpanValue(span);
+			} else if (/^processed\s+suspects?\s*:?$/i.test(h) && !meta.processedSuspect) {
+				meta.processedSuspect = readSpanValue(span);
+			}
+		}
+
+		return meta;
 	}
 
 	function buildBodyDeltaOps(mdText, trailingBlank = false) {
@@ -584,11 +730,15 @@
 
 	return {
 		escHtml,
+		stripThinkBlocks,
+		sanitizeSectionBody,
+		hasAnySection,
 		cleanStreamingTail,
 		parseUnifiedToSections,
 		markdownInlineToTokens,
 		splitParagraphs,
 		mdToHtmlBold,
+		htmlBoldToMd,
 		markdownToParagraphHtml,
 		stripMarkdownBold,
 		normalizeLineText,
@@ -598,6 +748,7 @@
 		findSectionSpans,
 		extractNarrativeNotes,
 		extractExistingSections,
+		extractTemplateMeta,
 		buildBodyDeltaOps,
 		planQuillDeltaOps,
 		buildFullReportHtml,

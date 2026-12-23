@@ -7,28 +7,54 @@
 	const Constants = globalThis.TKConstants;
 	const Client = globalThis.TKClient;
 	const Parser = globalThis.TKReportParser;
+	const FactGuard = globalThis.TKFactGuard;
 	const MdtDom = globalThis.TKMdtDom;
 	const DrawerUI = globalThis.TKDrawerUI;
 
 	let activePort = null;
 	let activeStreamSession = null;
-	let currentSettings = { ...Constants.DEFAULT_SETTINGS };
+	let currentSettings = {
+		...Constants.DEFAULT_SETTINGS,
+		hasApiKeys: false,
+		hasPhpProxy: false,
+		keyCount: 0,
+		keys: []
+	};
 	let promptOverhead = null;
+	let cachedHistory = [];
 	let isBusy = false;
 	let inlineBarRef = null;
 	let drawer = null;
 	let lastObservedUrl = '';
+	let lastWatchedEditorEl = null;
+	let lastGenerateParams = null;
 	const boundEditors = new WeakSet();
 	let badgeTimer = null;
 	let scanTimer = null;
+	let draftSaveTimer = null;
 
 	const tr = (key) => Client.t(currentSettings.uiLang, key);
 
+	function getCurrentIncidentKey() {
+		const ctx = MdtDom.findActiveDescriptionCard();
+		if (ctx?.incidentId) return `incident_${ctx.incidentId}`;
+		return String(window.location.pathname || '/').replace(/\/+$/, '') || '/';
+	}
+
+	function showInvalidatedToast() {
+		drawer?.showToast(
+			tr('toastExtInvalidated'),
+			'err',
+			[{ label: tr('toastRefreshTab'), primary: true, onClick: () => window.location.reload() }],
+			0
+		);
+	}
+
 	function hasProviderConfigured(settings = currentSettings) {
 		if (settings.executionMode === 'php-proxy') {
-			return Boolean(String(settings.phpProxyUrl || '').trim());
+			return Boolean(settings.hasPhpProxy);
 		}
-		return Array.isArray(settings.apiKeys) && settings.apiKeys.length > 0;
+		return Boolean(settings.hasApiKeys || (Array.isArray(settings.keys) && settings.keys.length > 0));
 	}
 
 	function setInlineBusy(busy, stageLabel = '') {
@@ -41,7 +67,7 @@
 		const badge = inlineBarRef.querySelector('[data-tk-role="badge"]');
 
 		if (autoBtn) {
-			autoBtn.disabled = false; // Allow 1-click Stop while generating
+			autoBtn.disabled = false;
 			autoBtn.classList.toggle('tk-mdt-btn-primary', !busy);
 			autoBtn.classList.toggle('tk-mdt-btn-stop', busy);
 			const lbl = autoBtn.querySelector('.tk-btn-label');
@@ -125,6 +151,7 @@
 			badge.className = 'tk-mdt-badge';
 			return;
 		}
+		attachEditorWatcher(ctx.editorEl);
 		const rawText = String(ctx.editorEl.innerText || ctx.editorEl.textContent || '');
 		const extracted = Parser.extractNarrativeNotes(rawText);
 		const words = Client.countWords(
@@ -150,22 +177,52 @@
 		}, delayMs);
 	}
 
-	async function refreshSettings() {
+	async function refreshSettings({ fromStorageEvent = false } = {}) {
+		if (!Client.isExtensionAlive()) return;
 		const res = await Client.sendBg({ type: 'GET_SETTINGS' });
+		if (res?.invalidated) {
+			showInvalidatedToast();
+			return;
+		}
 		if (res?.ok && res.settings) {
 			currentSettings = res.settings;
 			if (res.promptOverhead) promptOverhead = res.promptOverhead;
-			drawer?.applySettingsToUi(currentSettings, promptOverhead);
+			drawer?.applySettingsToUi(currentSettings, promptOverhead, { fromStorageEvent });
 			refreshInlineBarContext();
 		}
 	}
 
 	async function refreshHistory() {
+		if (!Client.isExtensionAlive()) return;
 		const res = await Client.sendBg({ type: 'GET_HISTORY' });
 		if (res?.ok && Array.isArray(res.history)) {
+			cachedHistory = res.history;
 			const ctx = MdtDom.findActiveDescriptionCard();
 			drawer?.renderHistory(res.history, ctx?.incidentId || '');
 		}
+	}
+
+	async function loadDraftForCurrentIncident() {
+		if (!Client.isExtensionAlive()) return null;
+		const key = getCurrentIncidentKey();
+		const res = await Client.sendBg({ type: 'GET_DRAFT', incidentKey: key });
+		if (res?.ok && res.draft) {
+			drawer?.loadDraft(res.draft);
+			return res.draft;
+		}
+		return null;
+	}
+
+	function scheduleSaveDraft(draft) {
+		if (!Client.isExtensionAlive()) return;
+		if (draftSaveTimer) clearTimeout(draftSaveTimer);
+		const key = getCurrentIncidentKey();
+		draftSaveTimer = setTimeout(() => {
+			draftSaveTimer = null;
+			Client.sendBg({ type: 'SAVE_DRAFT', incidentKey: key, draft }).then((res) => {
+				if (res?.ok) drawer?.setDraftSavedIndicator();
+			});
+		}, 500);
 	}
 
 	function deriveStreamStage(partial) {
@@ -180,24 +237,61 @@
 		return 'Thinking...';
 	}
 
-	async function applySectionsWithFeedback(sections, showSuccessToast = true, streamSession = null) {
+	async function copyDiscordMarkdownFromSections(sections) {
+		const md = Parser.buildFullReportPlain(sections, true);
+		if (!md) return;
+		await navigator.clipboard?.writeText(md).catch(() => {});
+		drawer.showToast(tr('copied'), 'ok', [], 2000);
+	}
+
+	async function applySectionsWithFeedback(sections, { showSuccessToast = true, streamSession = null, usageSummary = '', truncated = false } = {}) {
+		if (!Parser.hasAnySection(sections)) {
+			if (streamSession) await streamSession.abort().catch(() => {});
+			drawer.setUndoVisible(MdtDom.hasUndoSnapshot());
+			setInlineBusy(false);
+			drawer.setStatus(tr('parseError'), 'err');
+			drawer.showToast(
+				tr('toastParseFailed'),
+				'err',
+				[
+					{ label: tr('toastViewRaw'), primary: true, onClick: () => { drawer.hideToast(); drawer.openDrawer('editor'); } },
+					...(lastGenerateParams ? [{ label: tr('toastRetry'), onClick: () => { drawer.hideToast(); startGeneration(lastGenerateParams, { fromInline: false }); } }] : [])
+				]
+			);
+			return;
+		}
+
 		try {
 			const res = streamSession
 				? await streamSession.finish(sections)
 				: await MdtDom.applySectionsToMdt(sections, currentSettings);
+
+			if (!res?.ok) {
+				drawer.setUndoVisible(MdtDom.hasUndoSnapshot());
+				setInlineBusy(false);
+				drawer.setStatus(tr('parseError'), 'err');
+				drawer.showToast(tr('toastParseFailed'), 'err', [
+					{ label: tr('toastViewRaw'), primary: true, onClick: () => { drawer.hideToast(); drawer.openDrawer('editor'); } }
+				]);
+				return;
+			}
+
 			drawer.setUndoVisible(res.canUndo);
 			setInlineBusy(false);
-			drawer.setStatus(tr('appliedMdt'), 'ok');
+			drawer.setStatus(truncated ? tr('truncatedPill') : tr('appliedMdt'), truncated ? 'busy' : 'ok');
 			flashAppliedFeedback();
 			if (showSuccessToast) {
+				const baseMsg = truncated ? tr('toastTruncated') : tr('toastUpdated');
+				const toastText = usageSummary ? `${baseMsg} (${usageSummary})` : baseMsg;
 				drawer.showToast(
-					tr('toastUpdated'),
-					'ok',
+					toastText,
+					truncated ? 'busy' : 'ok',
 					[
 						{ label: tr('inlineUndo'), danger: true, onClick: () => handleUndoMdt() },
+						{ label: tr('copyDiscord'), onClick: () => copyDiscordMarkdownFromSections(sections) },
 						{ label: tr('preview'), onClick: () => drawer.openDrawer('editor') }
 					],
-					8000
+					9000
 				);
 			}
 		} catch (err) {
@@ -235,19 +329,34 @@
 			return;
 		}
 
-		if (currentSettings.executionMode === 'direct' && (!currentSettings.apiKeys || !currentSettings.apiKeys.length)) {
+		// B5: Guard against invalidated extension context BEFORE flipping UI busy or joining editor
+		if (!Client.isExtensionAlive()) {
+			showInvalidatedToast();
+			return;
+		}
+
+		if (currentSettings.executionMode === 'direct' && !hasProviderConfigured()) {
 			drawer.showToast(tr('toastNoKey'), 'err', [
 				{ label: tr('toastSetupKey'), primary: true, onClick: () => { drawer.hideToast(); drawer.openDrawer('settings'); } }
 			]);
 			return;
 		}
-		if (currentSettings.executionMode === 'php-proxy' && !currentSettings.phpProxyUrl) {
+		if (currentSettings.executionMode === 'php-proxy' && !currentSettings.hasPhpProxy) {
 			drawer.showToast(tr('toastNoProxy'), 'err', [
-				{ label: tr('toastOpenSettings'), primary: true, onClick: () => { drawer.hideToast(); drawer.openDrawer('settings'); } }
+				{ label: tr('openFullOptions'), primary: true, onClick: () => { drawer.hideToast(); Client.sendBg({ type: 'OPEN_OPTIONS' }); } }
 			]);
 			return;
 		}
 
+		let port;
+		try {
+			port = chrome.runtime.connect({ name: 'tk-generate' });
+		} catch (err) {
+			showInvalidatedToast();
+			return;
+		}
+
+		lastGenerateParams = { ...params };
 		const meta = MdtDom.findActiveDescriptionCard();
 		const shouldStreamToMdt = Boolean(
 			params.autoApply &&
@@ -255,10 +364,11 @@
 			meta
 		);
 
-		// Capture baseline MDT sections for Diff preview before editing
-		MdtDom.readExistingSectionsFromPage()
-			.then((baseline) => {
-				if (baseline) drawer?.setBaselineSections(baseline);
+		let capturedTemplateMeta = params.templateMeta || null;
+		MdtDom.readNarrativeFromPage()
+			.then((pulled) => {
+				if (pulled?.existingSections) drawer?.setBaselineSections(pulled.existingSections);
+				if (!capturedTemplateMeta && pulled?.templateMeta) capturedTemplateMeta = pulled.templateMeta;
 			})
 			.catch(() => {});
 
@@ -287,7 +397,9 @@
 		drawer.setGenerating(true);
 		drawer.setStatus(streamSession ? tr('streamingMdt') : tr('generating'), 'busy');
 		drawer.setActualCost('');
-		drawer.renderSectionsOutput({ rs: '', pc: '', narrative: '', tacs: [], raw: '' }, { isStreaming: true });
+		drawer.setFactAudit(null);
+		drawer.setTruncatedWarning(false);
+		drawer.renderSectionsOutput({ rs: '', pc: '', narrative: '', tacs: [], raw: '' }, { isStreaming: true, parseFailed: false });
 
 		if (fromInline) {
 			drawer.showToast(
@@ -300,7 +412,6 @@
 			);
 		}
 
-		const port = chrome.runtime.connect({ name: 'tk-generate' });
 		activePort = port;
 		const tacHints = Array.isArray(params.tacs) ? params.tacs : [];
 		let usedModel = params.model || currentSettings.model;
@@ -314,7 +425,11 @@
 
 		port.onMessage.addListener(async (msg) => {
 			if (!msg || typeof msg !== 'object') return;
-			if (msg.type === 'ping') return;
+			// R3: Bidirectional PONG keepalive
+			if (msg.type === 'ping') {
+				try { port.postMessage({ type: 'PONG' }); } catch (_) {}
+				return;
+			}
 			if (msg.type === 'meta') {
 				if (msg.model) usedModel = msg.model;
 				setInlineStage('Thinking...');
@@ -332,7 +447,7 @@
 				const lbl = `Retry → ${msg.toProvider || 'backup'}...`;
 				setInlineStage(lbl);
 				drawer.setStatus(lbl, 'busy');
-				drawer.renderSectionsOutput({ rs: '', pc: '', narrative: '', tacs: [], raw: '' }, { isStreaming: true });
+				drawer.renderSectionsOutput({ rs: '', pc: '', narrative: '', tacs: [], raw: '' }, { isStreaming: true, parseFailed: false });
 				return;
 			}
 			if (msg.type === 'chunk') {
@@ -345,8 +460,10 @@
 				}
 				const partial = Parser.parseUnifiedToSections(streamedOutput, true, tacHints);
 				setInlineStage(deriveStreamStage(partial));
-				drawer.renderSectionsOutput(partial, { isStreaming: true });
-				streamSession?.push(partial);
+				drawer.renderSectionsOutput(partial, { isStreaming: true, parseFailed: false });
+				if (Parser.hasAnySection(partial)) {
+					streamSession?.push(partial);
+				}
 				return;
 			}
 			if (msg.type === 'done') {
@@ -355,21 +472,54 @@
 				const finalModel = msg.model || usedModel;
 				const finalRaw = typeof msg.fullOutput === 'string' ? msg.fullOutput : streamedOutput;
 				const parsed = Parser.parseUnifiedToSections(finalRaw, false, tacHints);
-				drawer.renderSectionsOutput(parsed, { isStreaming: false });
-				drawer.setActualCost(Client.formatUsageText(finalModel, msg.usage, startTime));
-				drawer.setStatus(params.autoApply ? tr('finalizingMdt') : tr('generated'), 'ok');
+				const hasValid = Parser.hasAnySection(parsed);
+				const truncated = Boolean(msg.truncated);
+				const usageSummary = Client.formatUsageText(finalModel, msg.usage, startTime);
+
+				drawer.renderSectionsOutput(parsed, { isStreaming: false, parseFailed: !hasValid });
+				drawer.setActualCost(usageSummary);
+				drawer.setTruncatedWarning(truncated);
+
+				// F3: Local Fact Guard check (zero API cost)
+				if (hasValid && FactGuard) {
+					const audit = FactGuard.auditReportFacts(params.input || '', finalRaw);
+					drawer.setFactAudit(audit);
+				}
+
 				refreshHistory();
 				cleanup();
 
+				if (!hasValid) {
+					if (streamSession) await streamSession.abort().catch(() => {});
+					drawer.setStatus(tr('parseError'), 'err');
+					drawer.showToast(
+						tr('toastParseFailed'),
+						'err',
+						[
+							{ label: tr('toastViewRaw'), primary: true, onClick: () => { drawer.hideToast(); drawer.openDrawer('editor'); } },
+							{ label: tr('toastRetry'), onClick: () => { drawer.hideToast(); startGeneration(params, { fromInline }); } }
+						]
+					);
+					return;
+				}
+
+				drawer.setStatus(params.autoApply ? tr('finalizingMdt') : (truncated ? tr('truncatedPill') : tr('generated')), truncated ? 'busy' : 'ok');
+
 				if (streamSession) {
-					await applySectionsWithFeedback(parsed, true, streamSession);
+					await applySectionsWithFeedback(parsed, { showSuccessToast: true, streamSession, usageSummary, truncated });
 				} else if (params.autoApply) {
-					await applySectionsWithFeedback(parsed, true);
-				} else if (fromInline) {
-					drawer.showToast(tr('toastDoneNoApply'), 'ok', [
-						{ label: tr('applyMdt'), primary: true, onClick: () => applySectionsWithFeedback(parsed, true) },
-						{ label: tr('preview'), onClick: () => drawer.openDrawer('editor') }
-					], 10000);
+					await applySectionsWithFeedback(parsed, { showSuccessToast: true, usageSummary, truncated });
+				} else if (fromInline || truncated) {
+					drawer.showToast(
+						truncated ? `${tr('toastTruncated')} (${usageSummary})` : `${tr('toastDoneNoApply')} (${usageSummary})`,
+						truncated ? 'busy' : 'ok',
+						[
+							{ label: tr('applyMdt'), primary: true, onClick: () => applySectionsWithFeedback(parsed, { showSuccessToast: true, usageSummary, truncated }) },
+							{ label: tr('copyDiscord'), onClick: () => copyDiscordMarkdownFromSections(parsed) },
+							{ label: tr('preview'), onClick: () => drawer.openDrawer('editor') }
+						],
+						10000
+					);
 				}
 				return;
 			}
@@ -421,18 +571,174 @@
 			}
 		});
 
-		port.postMessage({
-			type: 'START',
-			input: params.input,
-			reportMode: params.reportMode || 'standard',
-			mainInput: params.mainInput || '',
-			tacs: tacHints,
-			model: params.model || currentSettings.model,
-			lang: params.lang || currentSettings.lang,
-			incidentId: meta?.incidentId || '',
-			incidentUrl: meta?.incidentUrl || window.location.href,
-			incidentTitle: meta?.incidentTitle || ''
+		try {
+			port.postMessage({
+				type: 'START',
+				input: params.input,
+				reportMode: params.reportMode || 'standard',
+				mainInput: params.mainInput || '',
+				tacs: tacHints,
+				model: params.model || currentSettings.model,
+				lang: params.lang || currentSettings.lang,
+				incidentId: meta?.incidentId || '',
+				incidentUrl: meta?.incidentUrl || window.location.href,
+				incidentTitle: meta?.incidentTitle || '',
+				templateMeta: capturedTemplateMeta
+			});
+		} catch (_) {
+			cleanup();
+			if (streamSession) streamSession.abort().catch(() => {});
+			showInvalidatedToast();
+		}
+	}
+
+	// F2: Single-section streaming refine / regenerate
+	function startSectionRefine({ sectionKey, sectionLabel, currentText, instruction, originalNotes, model, lang }) {
+		if (isBusy) return;
+		if (!Client.isExtensionAlive()) {
+			showInvalidatedToast();
+			return;
+		}
+		if (currentSettings.executionMode !== 'direct' || !hasProviderConfigured()) {
+			drawer.showToast(tr('toastNoKey'), 'err', [
+				{ label: tr('toastSetupKey'), primary: true, onClick: () => { drawer.hideToast(); drawer.openDrawer('settings'); } }
+			]);
+			return;
+		}
+
+		let port;
+		try {
+			port = chrome.runtime.connect({ name: 'tk-generate' });
+		} catch (_) {
+			showInvalidatedToast();
+			return;
+		}
+
+		const startTime = performance.now();
+		let buf = '';
+		activePort = port;
+		setInlineBusy(true, `Refining ${sectionLabel}...`);
+		drawer.setGenerating(true);
+		drawer.setStatus(tr('refining'), 'busy');
+
+		const cleanup = () => {
+			if (activePort === port) activePort = null;
+			setInlineBusy(false);
+			drawer.setGenerating(false);
+			try { port.disconnect(); } catch (_) {}
+		};
+
+		port.onMessage.addListener((msg) => {
+			if (!msg || typeof msg !== 'object') return;
+			if (msg.type === 'ping') {
+				try { port.postMessage({ type: 'PONG' }); } catch (_) {}
+				return;
+			}
+			if (msg.type === 'reset') {
+				buf = '';
+				return;
+			}
+			if (msg.type === 'refine_chunk') {
+				buf += msg.delta || '';
+				drawer.updateSingleSection(sectionKey, Parser.sanitizeSectionBody(buf), true);
+				return;
+			}
+			if (msg.type === 'refine_done') {
+				const finalText = Parser.sanitizeSectionBody(msg.text || buf);
+				drawer.updateSingleSection(sectionKey, finalText, false);
+				drawer.setActualCost(Client.formatUsageText(msg.model || currentSettings.model, msg.usage, startTime));
+				drawer.setStatus(msg.truncated ? tr('truncatedPill') : tr('generated'), msg.truncated ? 'busy' : 'ok');
+				if (FactGuard) {
+					const fullPlain = Parser.buildFullReportPlain(drawer.getCurrentSections(), true);
+					drawer.setFactAudit(FactGuard.auditReportFacts(originalNotes || '', fullPlain));
+				}
+				cleanup();
+				return;
+			}
+			if (msg.type === 'aborted') {
+				drawer.setStatus(tr('stopped'), 'err');
+				cleanup();
+				return;
+			}
+			if (msg.type === 'error') {
+				drawer.setStatus('error', 'err');
+				drawer.showToast(msg.message || 'Refine failed.', 'err', [], 6000);
+				cleanup();
+			}
 		});
+
+		port.onDisconnect.addListener(() => {
+			if (activePort === port) {
+				activePort = null;
+				setInlineBusy(false);
+				drawer.setGenerating(false);
+			}
+		});
+
+		try {
+			port.postMessage({
+				type: 'REFINE',
+				sectionKey,
+				sectionLabel,
+				currentText,
+				instruction,
+				originalNotes,
+				model: model || currentSettings.model,
+				lang: lang || currentSettings.lang
+			});
+		} catch (_) {
+			cleanup();
+			showInvalidatedToast();
+		}
+	}
+
+	function normalizeCompareText(s) {
+		return Parser.stripMarkdownBold(String(s || '')).toLowerCase().replace(/\s+/g, ' ').trim();
+	}
+
+	function findMatchingOriginalNotes(pulledNarrative, incidentId) {
+		const normPulled = normalizeCompareText(pulledNarrative);
+		if (!normPulled || normPulled.length < 30) return null;
+		const matchingHist = cachedHistory.find((item) => {
+			if (incidentId && item.incidentId && item.incidentId !== incidentId) return false;
+			const parsedOut = Parser.parseUnifiedToSections(item.output || '', false);
+			const normOutNar = normalizeCompareText(parsedOut.narrative || '');
+			return normOutNar && normOutNar === normPulled && normalizeCompareText(item.input || '') !== normPulled;
+		});
+		if (!matchingHist) return null;
+		return {
+			reportMode: matchingHist.reportMode === '90' ? '90' : 'standard',
+			rawInput: matchingHist.input || ''
+		};
+	}
+
+	function launchInlineWithPulled(pulled, effectiveLang) {
+		if (pulled.tacNotes && pulled.tacNotes.length > 0) {
+			drawer.setCode90Inputs(pulled.narrativeText, pulled.tacNotes);
+			startGeneration({
+				input: [pulled.narrativeText, ...pulled.tacNotes.map(t => t.text)].join('\n\n'),
+				reportMode: '90',
+				mainInput: pulled.narrativeText,
+				tacs: pulled.tacNotes,
+				model: currentSettings.model,
+				lang: effectiveLang,
+				autoApply: true,
+				templateMeta: pulled.templateMeta || null
+			}, { fromInline: true });
+			return;
+		}
+
+		drawer.setStandardInput(pulled.narrativeText);
+		startGeneration({
+			input: pulled.narrativeText,
+			reportMode: 'standard',
+			mainInput: pulled.narrativeText,
+			tacs: [],
+			model: currentSettings.model,
+			lang: effectiveLang,
+			autoApply: true,
+			templateMeta: pulled.templateMeta || null
+		}, { fromInline: true });
 	}
 
 	async function handleInlineAutoComplete() {
@@ -440,6 +746,11 @@
 			abortActiveGeneration();
 			return;
 		}
+		if (!Client.isExtensionAlive()) {
+			showInvalidatedToast();
+			return;
+		}
+
 		const pulled = await MdtDom.readNarrativeFromPage();
 		if (!pulled.found) {
 			drawer.showToast(tr('toastNoEditor'), 'err', [], 4000);
@@ -459,30 +770,44 @@
 		const inlineLangSel = inlineBarRef?.querySelector('[data-tk-action="lang"]');
 		const effectiveLang = inlineLangSel?.value || currentSettings.lang || 'auto';
 
-		if (pulled.tacNotes && pulled.tacNotes.length > 0) {
-			drawer.setCode90Inputs(pulled.narrativeText, pulled.tacNotes);
-			startGeneration({
-				input: [pulled.narrativeText, ...pulled.tacNotes.map(t => t.text)].join('\n\n'),
-				reportMode: '90',
-				mainInput: pulled.narrativeText,
-				tacs: pulled.tacNotes,
-				model: currentSettings.model,
-				lang: effectiveLang,
-				autoApply: true
-			}, { fromInline: true });
+		// B9: Detect re-running Auto-Complete on an already-generated formal Narrative
+		const priorOriginal = findMatchingOriginalNotes(pulled.narrativeText, pulled.incidentId);
+		if (priorOriginal) {
+			drawer.showToast(
+				tr('toastAlreadyFormatted'),
+				'busy',
+				[
+					{
+						label: tr('toastUseOriginal'),
+						primary: true,
+						onClick: () => {
+							drawer.hideToast();
+							if (priorOriginal.reportMode === '90') {
+								const rawIn = priorOriginal.rawInput;
+								const mainM = rawIn.match(/\[MAIN SCENE \/ ROBBERY NOTES\]\s*([\s\S]*?)(?=\n\s*\[POV TAC-\d+ NOTES\]|$)/i);
+								const tacMatches = [...rawIn.matchAll(/\[POV TAC-(\d+) NOTES\]\s*([\s\S]*?)(?=\n\s*\[POV TAC-\d+ NOTES\]|$)/gi)];
+								const mainTxt = mainM ? mainM[1].trim() : rawIn;
+								const tacNotes = tacMatches.map((m, idx) => ({ num: parseInt(m[1], 10) || (idx + 1), text: m[2].trim() }));
+								launchInlineWithPulled({ ...pulled, narrativeText: mainTxt, tacNotes }, effectiveLang);
+							} else {
+								launchInlineWithPulled({ ...pulled, narrativeText: priorOriginal.rawInput, tacNotes: [] }, effectiveLang);
+							}
+						}
+					},
+					{
+						label: tr('toastUseCurrent'),
+						onClick: () => {
+							drawer.hideToast();
+							launchInlineWithPulled(pulled, effectiveLang);
+						}
+					}
+				],
+				12000
+			);
 			return;
 		}
 
-		drawer.setStandardInput(pulled.narrativeText);
-		startGeneration({
-			input: pulled.narrativeText,
-			reportMode: 'standard',
-			mainInput: pulled.narrativeText,
-			tacs: [],
-			model: currentSettings.model,
-			lang: effectiveLang,
-			autoApply: true
-		}, { fromInline: true });
+		launchInlineWithPulled(pulled, effectiveLang);
 	}
 
 	async function handlePullFromMdt() {
@@ -509,12 +834,14 @@
 	function initDrawer() {
 		drawer = DrawerUI.createDrawerController({
 			onGenerate: (params) => startGeneration(params, { fromInline: false }),
+			onRefineSection: (params) => startSectionRefine(params),
 			onAbort: abortActiveGeneration,
 			onPullFromMdt: handlePullFromMdt,
-			onApplyToMdt: (sections) => applySectionsWithFeedback(sections, true),
+			onApplyToMdt: (sections) => applySectionsWithFeedback(sections, { showSuccessToast: true }),
 			onUndoMdt: handleUndoMdt,
 			onOpenHistory: refreshHistory,
-			onOpenSettings: refreshSettings,
+			onOpenSettings: () => refreshSettings({ fromStorageEvent: false }),
+			onDraftChange: (draft) => scheduleSaveDraft(draft),
 			onClearHistory: async () => {
 				await Client.sendBg({ type: 'CLEAR_HISTORY' });
 				refreshHistory();
@@ -522,6 +849,7 @@
 			onDeleteHistoryItem: async (id) => {
 				const res = await Client.sendBg({ type: 'DELETE_HISTORY_ITEM', id });
 				if (res?.ok && Array.isArray(res.history)) {
+					cachedHistory = res.history;
 					const ctx = MdtDom.findActiveDescriptionCard();
 					drawer.renderHistory(res.history, ctx?.incidentId || '');
 				}
@@ -529,12 +857,17 @@
 			onTogglePinHistory: async (id) => {
 				const res = await Client.sendBg({ type: 'TOGGLE_PIN_HISTORY', id });
 				if (res?.ok && Array.isArray(res.history)) {
+					cachedHistory = res.history;
 					const ctx = MdtDom.findActiveDescriptionCard();
 					drawer.renderHistory(res.history, ctx?.incidentId || '');
 				}
 			},
 			onQuickSettingChange: async (partial) => {
 				const res = await Client.sendBg({ type: 'SAVE_SETTINGS', settings: partial });
+				if (res?.invalidated) {
+					showInvalidatedToast();
+					return;
+				}
 				if (res?.ok && res.settings) {
 					currentSettings = res.settings;
 					refreshInlineBarContext();
@@ -542,38 +875,63 @@
 			},
 			onSaveSettings: async (formSettings, reply) => {
 				const res = await Client.sendBg({ type: 'SAVE_SETTINGS', settings: formSettings });
+				if (res?.invalidated) {
+					showInvalidatedToast();
+					reply(tr('toastExtInvalidated'));
+					return;
+				}
 				if (res?.ok && res.settings) {
 					currentSettings = res.settings;
 					if (res.promptOverhead) promptOverhead = res.promptOverhead;
-					drawer.applySettingsToUi(currentSettings, promptOverhead);
+					drawer.applySettingsToUi(currentSettings, promptOverhead, { fromStorageEvent: false });
 					refreshInlineBarContext();
 					reply(tr('settingsSaved'));
 				} else {
 					reply(res?.message || 'Save failed.');
 				}
 			},
-			onTestConnection: async (formSettings, testAll, reply) => {
-				const res = await Client.sendBg({
-					type: 'TEST_CONNECTION',
-					settings: formSettings,
-					testAll: Boolean(testAll)
-				});
-				reply(res);
-			},
-			onSetKeyIndex: async (keyIndex, reply) => {
-				const res = await Client.sendBg({ type: 'SET_KEY_INDEX', keyIndex });
+			onAddKeys: async (keys, reply) => {
+				const res = await Client.sendBg({ type: 'ADD_KEYS', keys });
+				if (res?.invalidated) {
+					showInvalidatedToast();
+					return;
+				}
 				if (res?.ok && res.settings) {
 					currentSettings = res.settings;
-					drawer.applySettingsToUi(currentSettings, promptOverhead);
-					reply?.(res.settings);
+					drawer.applySettingsToUi(currentSettings, promptOverhead, { fromStorageEvent: true, forceKeysSync: true });
+					refreshInlineBarContext();
+					reply?.(res);
 				}
+			},
+			onRemoveKey: async (id, reply) => {
+				const res = await Client.sendBg({ type: 'REMOVE_KEY', id });
+				if (res?.ok && res.settings) {
+					currentSettings = res.settings;
+					drawer.applySettingsToUi(currentSettings, promptOverhead, { fromStorageEvent: true, forceKeysSync: true });
+					refreshInlineBarContext();
+					reply?.(res);
+				}
+			},
+			onSetActiveKey: async (id, reply) => {
+				const res = await Client.sendBg({ type: 'SET_ACTIVE_KEY', id });
+				if (res?.ok && res.settings) {
+					currentSettings = res.settings;
+					drawer.applySettingsToUi(currentSettings, promptOverhead, { fromStorageEvent: true, forceKeysSync: true });
+					reply?.(res);
+				}
+			},
+			onTestKeys: async (reply) => {
+				const res = await Client.sendBg({ type: 'TEST_KEYS' });
+				reply?.(res);
 			},
 			onOpenOptions: () => Client.sendBg({ type: 'OPEN_OPTIONS' })
 		});
 	}
 
 	function attachEditorWatcher(editorEl) {
-		if (!editorEl || boundEditors.has(editorEl)) return;
+		if (!editorEl) return;
+		lastWatchedEditorEl = editorEl;
+		if (boundEditors.has(editorEl)) return;
 		boundEditors.add(editorEl);
 		editorEl.addEventListener('input', () => scheduleBadgeRefresh(300));
 	}
@@ -581,6 +939,12 @@
 	function injectInlineControls(force = false) {
 		const href = window.location.href;
 		if (!force && inlineBarRef?.isConnected && href === lastObservedUrl) {
+			// B10: Cheaply detect if Quill remounted .ql-editor (e.g. after Join Editor)
+			const localEditor = inlineBarRef.parentElement?.querySelector('.ql-editor');
+			if (localEditor && localEditor !== lastWatchedEditorEl) {
+				attachEditorWatcher(localEditor);
+				scheduleBadgeRefresh(100);
+			}
 			return;
 		}
 
@@ -638,7 +1002,7 @@
 			const res = await Client.sendBg({ type: 'SAVE_SETTINGS', settings: { lang: langSel.value } });
 			if (res?.ok && res.settings) {
 				currentSettings = res.settings;
-				drawer?.applySettingsToUi(currentSettings, promptOverhead);
+				drawer?.applySettingsToUi(currentSettings, promptOverhead, { fromStorageEvent: true });
 			}
 		});
 
@@ -669,8 +1033,9 @@
 			const opening = !drawer.isOpen();
 			drawer.toggleDrawer();
 			if (opening) {
-				await refreshSettings();
+				await refreshSettings({ fromStorageEvent: false });
 				await refreshHistory();
+				await loadDraftForCurrentIncident();
 			}
 		});
 
@@ -696,7 +1061,10 @@
 
 	function scheduleScan(force = false) {
 		if (!force && inlineBarRef?.isConnected && window.location.href === lastObservedUrl) {
-			return;
+			const localEditor = inlineBarRef.parentElement?.querySelector('.ql-editor');
+			if (!localEditor || localEditor === lastWatchedEditorEl) {
+				return;
+			}
 		}
 		if (scanTimer) return;
 		scanTimer = setTimeout(() => {
@@ -723,8 +1091,9 @@
 			if (msg.tab) drawer.openDrawer(msg.tab);
 			else drawer.toggleDrawer();
 			if (drawer.isOpen()) {
-				refreshSettings();
+				refreshSettings({ fromStorageEvent: false });
 				refreshHistory();
+				loadDraftForCurrentIncident();
 			}
 			sendResponse({ ok: true });
 			return false;
@@ -737,14 +1106,14 @@
 		return false;
 	});
 
+	// S2 + B3: Never read raw apiKeys from chrome.storage directly; re-fetch sanitized settings from SW
 	chrome.storage.onChanged.addListener((changes, areaName) => {
 		if (areaName !== 'local') return;
-		if (changes.tk_ext_settings?.newValue) {
-			currentSettings = { ...Constants.DEFAULT_SETTINGS, ...changes.tk_ext_settings.newValue };
-			drawer?.applySettingsToUi(currentSettings, promptOverhead);
-			refreshInlineBarContext();
+		if (changes.tk_ext_settings || changes.tk_ext_key_state) {
+			refreshSettings({ fromStorageEvent: true });
 		}
 		if (changes.tk_ext_history?.newValue) {
+			cachedHistory = changes.tk_ext_history.newValue;
 			const ctx = MdtDom.findActiveDescriptionCard();
 			drawer?.renderHistory(changes.tk_ext_history.newValue, ctx?.incidentId || '');
 		}
@@ -752,7 +1121,7 @@
 
 	async function bootstrap() {
 		initDrawer();
-		await refreshSettings();
+		await refreshSettings({ fromStorageEvent: false });
 		await refreshHistory();
 		injectInlineControls(true);
 
@@ -764,8 +1133,12 @@
 
 		const onRouteChange = () => {
 			lastObservedUrl = '';
+			lastWatchedEditorEl = null;
 			drawer?.setUndoVisible(MdtDom.hasUndoSnapshot());
 			scheduleScan(true);
+			if (drawer?.isOpen()) {
+				loadDraftForCurrentIncident();
+			}
 		};
 		window.addEventListener('popstate', onRouteChange);
 		window.addEventListener('tk-mdt-route-change', onRouteChange);

@@ -204,3 +204,132 @@ test('testSingleApiKey reports OpenRouter remaining limit and Groq validity', as
 	assert.equal(groqRes.ok, true);
 	assert.equal(groqRes.provider, 'groq');
 });
+
+test('consumeSseResponse detects finish_reason length truncation and strips <think> blocks (B7/R5)', async () => {
+	const events = [];
+	const response = makeSseResponse([
+		'data: {"choices":[{"delta":{"reasoning":"analyzing notes..."}}]}\n',
+		'data: {"choices":[{"delta":{"content":"<think>draft</think>Reasonable Suspicion:\\nObserved **suspect**."}}]}\n',
+		'data: {"choices":[{"delta":{"content":" Cut off here"},"finish_reason":"length"}]}\n'
+	]);
+
+	const res = await Engine.consumeSseResponse({
+		response,
+		defaultModel: 'qwen/qwen3.8-27b',
+		provider: 'groq',
+		onEvent: (ev) => events.push(ev),
+		ttfbTimeoutMs: 5000,
+		idleTimeoutMs: 5000,
+		heartbeatMs: 0
+	});
+
+	assert.equal(res.truncated, true);
+	assert.equal(res.finishReason, 'length');
+	assert.doesNotMatch(res.fullOutput, /<think>/);
+	assert.match(res.fullOutput, /^Reasonable Suspicion:/);
+});
+
+test('consumeSseResponse enforces mid-stream idle timeout while allowing steady long streams (B6)', async () => {
+	// Steady stream: 3 chunks spaced 25ms apart (> idleTimeoutMs=50ms total, each gap < 50ms)
+	const steady = makeSseResponse([
+		'data: {"choices":[{"delta":{"content":"A"}}]}\n',
+		async (controller, encoder) => {
+			await new Promise(r => setTimeout(r, 25));
+			controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"B"}}]}\n'));
+		},
+		async (controller, encoder) => {
+			await new Promise(r => setTimeout(r, 25));
+			controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"C"}}]}\n'));
+		}
+	]);
+	const steadyRes = await Engine.consumeSseResponse({
+		response: steady,
+		defaultModel: 'google/gemma-4-31b-it',
+		provider: 'openrouter',
+		onEvent: () => {},
+		ttfbTimeoutMs: 200,
+		idleTimeoutMs: 55,
+		heartbeatMs: 0
+	});
+	assert.equal(steadyRes.fullOutput, 'ABC');
+
+	// Stalled mid-stream: 1 chunk then hangs > idleTimeoutMs
+	const stalledMid = makeSseResponse([
+		'data: {"choices":[{"delta":{"content":"Start"}}]}\n',
+		async () => new Promise(() => {})
+	]);
+	await assert.rejects(
+		() => Engine.consumeSseResponse({
+			response: stalledMid,
+			defaultModel: 'google/gemma-4-31b-it',
+			provider: 'openrouter',
+			onEvent: () => {},
+			ttfbTimeoutMs: 200,
+			idleTimeoutMs: 40,
+			heartbeatMs: 0
+		}),
+		(err) => err?.code === 'IDLE_TIMEOUT'
+	);
+});
+
+test('executeDirectQueue fails over fast on header timeout and tracks 401/402 typed cooldowns (R1/R2/R4)', async () => {
+	const cooldowns = Engine.createCooldownTracker(60_000);
+	let call = 0;
+	const fakeFetch = async (_url, init) => {
+		call += 1;
+		if (call === 1) {
+			// Hang before headers until aborted by headerTimeoutMs
+			return new Promise((_resolve, reject) => {
+				init.signal.addEventListener('abort', () => {
+					const e = new Error('Aborted');
+					e.name = 'AbortError';
+					reject(e);
+				});
+			});
+		}
+		if (call === 2) {
+			return {
+				ok: false,
+				status: 402,
+				headers: new Headers(),
+				text: async () => JSON.stringify({ error: { message: 'Insufficient credits' } })
+			};
+		}
+		return makeSseResponse([
+			'data: {"choices":[{"delta":{"content":"Recovered on key 3"}}]}\n'
+		]);
+	};
+
+	const queue = Engine.buildDirectAttemptQueue(
+		'auto',
+		['sk-or-v1-hung', 'sk-or-v1-nocredit', 'gsk_healthy'],
+		0,
+		'auto',
+		{ cooldowns }
+	);
+
+	const res = await Engine.executeDirectQueue({
+		queue,
+		messages: [{ role: 'user', content: 'notes' }],
+		totalKeys: 3,
+		fetchImpl: fakeFetch,
+		cooldowns,
+		headerTimeoutMs: 45,
+		ttfbTimeoutMs: 500,
+		idleTimeoutMs: 500,
+		totalTimeoutMs: 5000,
+		heartbeatMs: 0
+	});
+
+	assert.equal(res.fullOutput, 'Recovered on key 3');
+	assert.equal(cooldowns.getCooldownInfo('sk-or-v1-nocredit').reason, 'no-credit');
+
+	// Verify export/import round-trip for chrome.storage.session persistence (R1)
+	const exported = cooldowns.exportState();
+	const restored = Engine.createCooldownTracker(60_000);
+	restored.importState(exported);
+	assert.equal(restored.getCooldownInfo('sk-or-v1-nocredit').reason, 'no-credit');
+	assert.equal(Engine.computeMaxTokens('standard', 0), 3072);
+	assert.equal(Engine.computeMaxTokens('90', 4), 4848);
+	assert.equal(Engine.computeMaxTokens('refine', 0), 1536);
+});

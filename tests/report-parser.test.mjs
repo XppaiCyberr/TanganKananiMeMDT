@@ -295,3 +295,54 @@ test('extractExistingSections returns current non-placeholder RS, PC, Narrative,
 	assert.match(existing.narrative, /Deputy Mat Anee patroli/);
 	assert.deepEqual(existing.tacs, []);
 });
+
+test('parseUnifiedToSections handles bold headers without leaving stray ** lines and strips <think> blocks (B2/R5)', () => {
+	const raw = `<think>Planning Reasonable Suspicion: mention dispatch</think>
+**Reasonable Suspicion:**
+While patrolling **Forum Drive**, **Deputy Mat** saw a suspect.
+
+**Probable Cause:**
+The suspect **refused to stop**.
+
+**Narasi:**
+Pada **19 Oktober 2026**, pelaku diamankan.`;
+
+	const parsed = Parser.parseUnifiedToSections(raw, false);
+	assert.equal(Parser.hasAnySection(parsed), true);
+	assert.doesNotMatch(parsed.rs, /^\*\*/);
+	assert.doesNotMatch(parsed.pc, /^\*\*/);
+	assert.doesNotMatch(parsed.narrative, /^\*\*/);
+	assert.doesNotMatch(parsed.rs, /Planning Reasonable Suspicion/);
+	assert.equal(parsed.rs, 'While patrolling **Forum Drive**, **Deputy Mat** saw a suspect.');
+	assert.equal(parsed.pc, 'The suspect **refused to stop**.');
+	assert.equal(parsed.narrative, 'Pada **19 Oktober 2026**, pelaku diamankan.');
+});
+
+test('hasAnySection returns false for non-report AI refusals (B1)', () => {
+	const parsed = Parser.parseUnifiedToSections('Sorry, I cannot fulfill that request.', false);
+	assert.equal(Parser.hasAnySection(parsed), false);
+	assert.equal(parsed.raw, 'Sorry, I cannot fulfill that request.');
+});
+
+test('htmlBoldToMd converts edited HTML back into markdown bold cleanly (F2)', () => {
+	const html = 'On <strong>October 19, 2026</strong>, I saw <b>SEP 8474</b>.<br>Transported to <strong>Alta PD</strong>.';
+	assert.equal(
+		Parser.htmlBoldToMd(html),
+		'On **October 19, 2026**, I saw **SEP 8474**.\nTransported to **Alta PD**.'
+	);
+});
+
+test('extractTemplateMeta extracts real MDT header metadata while skipping placeholders (F6)', () => {
+	const filledTemplate = IME_MDT_TEMPLATE_19559
+		.replace('Unit Responding :\n\n', 'Unit Responding :\n62-KING-002, 61-KING-025\n')
+		.replace('#0000 ', '#4021 Deputy Mat Anee')
+		.replace('Location Occured :\n__', 'Location Occured :\nForum Drive');
+
+	const meta = Parser.extractTemplateMeta(filledTemplate);
+	assert.equal(meta.date, '17//10//2026');
+	assert.equal(meta.unitResponding, '62-KING-002, 61-KING-025');
+	assert.equal(meta.firstResponder, '#4021 Deputy Mat Anee');
+	assert.equal(meta.locationOccurred, 'Forum Drive');
+	assert.equal(meta.mainPenalCode, '');
+	assert.equal(meta.processedSuspect, '');
+});

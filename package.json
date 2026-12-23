@@ -1,10 +1,12 @@
 {
   "name": "tangan-kanan-ext",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Tangan Kanan XPP Chrome Extension — Auto-complete Reasonable Suspicion, Probable Cause, and 5W+1H Narrative directly inside iMe MDT.",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
+    "check": "node scripts/check.mjs",
+    "pack:ext": "node scripts/pack.mjs",
     "icons": "node scripts/generate-icons.mjs"
   }
 }

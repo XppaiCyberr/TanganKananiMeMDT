@@ -1,6 +1,6 @@
 (function (root, factory) {
-	root.TKDrawerUI = factory(root.TKConstants, root.TKReportParser, root.TKClient);
-})(typeof globalThis !== 'undefined' ? globalThis : self, function (Constants, Parser, Client) {
+	root.TKDrawerUI = factory(root.TKConstants, root.TKReportParser, root.TKClient, root.TKFactGuard);
+})(typeof globalThis !== 'undefined' ? globalThis : self, function (Constants, Parser, Client, FactGuard) {
 	'use strict';
 
 	const DRAWER_CSS = `
@@ -29,13 +29,14 @@
 		*, *::before, *::after { box-sizing: border-box; }
 		[hidden] { display: none !important; }
 		button, input, select, textarea { font: inherit; color: inherit; }
-		button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible {
+		button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible, [contenteditable]:focus-visible {
 			outline: 2px solid var(--focus);
 			outline-offset: 2px;
 		}
 
 		.tk-stack { display: flex; flex-direction: column; gap: 8px; }
 		.tk-stack-sm { display: flex; flex-direction: column; gap: 4px; }
+		.tk-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 
 		.tk-toast {
 			position: fixed;
@@ -45,7 +46,7 @@
 			display: flex;
 			align-items: center;
 			gap: 10px;
-			max-width: 440px;
+			max-width: 480px;
 			background: var(--surface);
 			color: var(--ink);
 			border: 1px solid var(--line-strong);
@@ -61,7 +62,7 @@
 		.tk-toast.err { border-color: rgba(248, 81, 73, 0.65); }
 		.tk-toast.busy { border-color: rgba(88, 166, 255, 0.55); }
 		.tk-toast-msg { flex: 1; min-width: 0; word-break: break-word; }
-		.tk-toast-actions { display: flex; gap: 6px; flex-shrink: 0; }
+		.tk-toast-actions { display: flex; gap: 6px; flex-shrink: 0; flex-wrap: wrap; }
 
 		.tk-backdrop {
 			position: fixed;
@@ -186,6 +187,7 @@
 		.tk-pill.ok { color: var(--ok); border-color: rgba(63, 185, 80, 0.4); }
 		.tk-pill.err { color: var(--danger); border-color: rgba(248, 81, 73, 0.45); }
 		.tk-pill.busy { color: var(--focus); border-color: rgba(88, 166, 255, 0.45); }
+		.tk-pill.warn { color: #e3b341; border-color: rgba(210, 153, 34, 0.45); }
 
 		.tk-tabs {
 			display: flex;
@@ -292,6 +294,7 @@
 		.tk-btn:hover:not(:disabled) { border-color: var(--focus); background: var(--elevated); }
 		.tk-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 		.tk-btn-sm { padding: 3px 8px; font-size: 11px; }
+		.tk-btn-xs { padding: 2px 6px; font-size: 10.5px; }
 		.tk-btn-active {
 			border-color: rgba(88, 166, 255, 0.55);
 			background: rgba(88, 166, 255, 0.14);
@@ -336,6 +339,30 @@
 		.tk-muted.ok { color: var(--ok); }
 		.tk-muted.err { color: var(--danger); }
 
+		.tk-alert {
+			border-radius: 7px;
+			padding: 8px 10px;
+			font-size: 11.5px;
+			line-height: 1.45;
+			border: 1px solid var(--line-strong);
+			background: var(--elevated);
+		}
+		.tk-alert.warn {
+			border-color: rgba(210, 153, 34, 0.55);
+			background: rgba(210, 153, 34, 0.1);
+			color: #f2cc60;
+		}
+		.tk-alert.ok {
+			border-color: rgba(63, 185, 80, 0.45);
+			background: rgba(63, 185, 80, 0.08);
+			color: #8ce99a;
+		}
+		.tk-alert.err {
+			border-color: rgba(248, 81, 73, 0.55);
+			background: rgba(248, 81, 73, 0.1);
+			color: #ffb8b4;
+		}
+
 		.tk-onboard {
 			background: linear-gradient(135deg, rgba(57, 211, 83, 0.08), rgba(88, 166, 255, 0.08));
 			border: 1px solid rgba(88, 166, 255, 0.35);
@@ -366,6 +393,27 @@
 		.tk-textarea:focus { border-color: var(--focus); }
 		.tk-textarea-sm { min-height: 68px; }
 
+		.tk-5w-bar {
+			display: flex;
+			align-items: center;
+			gap: 4px;
+			flex-wrap: wrap;
+		}
+		.tk-5w-pill {
+			font-family: var(--mono);
+			font-size: 10px;
+			padding: 1px 6px;
+			border-radius: 99px;
+			border: 1px solid var(--line);
+			background: var(--bg);
+			color: var(--muted);
+		}
+		.tk-5w-pill.hit {
+			color: var(--ok);
+			border-color: rgba(63, 185, 80, 0.45);
+			background: rgba(63, 185, 80, 0.09);
+		}
+
 		.tk-stepper {
 			display: flex;
 			align-items: center;
@@ -392,6 +440,18 @@
 			background: rgba(63, 185, 80, 0.08);
 		}
 
+		.tk-refine-bar {
+			display: flex;
+			align-items: center;
+			gap: 4px;
+			flex-wrap: wrap;
+			margin-bottom: 5px;
+			padding: 5px 7px;
+			background: var(--elevated);
+			border: 1px solid var(--line);
+			border-radius: 6px;
+		}
+
 		.tk-output-box {
 			background: var(--bg);
 			border: 1px solid var(--line);
@@ -405,6 +465,13 @@
 			white-space: pre-wrap;
 			word-break: break-word;
 		}
+		.tk-output-box[contenteditable="true"]:hover {
+			border-color: var(--line-strong);
+		}
+		.tk-output-box[contenteditable="true"]:focus {
+			border-color: var(--focus);
+			outline: none;
+		}
 		.tk-output-expanded .tk-output-box {
 			max-height: 440px;
 		}
@@ -413,6 +480,21 @@
 			color: var(--muted);
 		}
 		.tk-output-box strong { color: #ffffff; font-weight: 700; }
+
+		.tk-raw-pre {
+			margin: 0;
+			background: var(--bg);
+			border: 1px solid rgba(248, 81, 73, 0.35);
+			border-radius: 6px;
+			padding: 8px 10px;
+			font-family: var(--mono);
+			font-size: 11.5px;
+			max-height: 200px;
+			overflow: auto;
+			white-space: pre-wrap;
+			word-break: break-word;
+			color: var(--ink);
+		}
 
 		.tk-diff-wrap {
 			display: flex;
@@ -546,6 +628,7 @@
 		.tk-tag.groq { color: #f2cc60; border-color: rgba(210, 153, 34, 0.4); }
 		.tk-tag.ok { color: var(--ok); border-color: rgba(63, 185, 80, 0.4); }
 		.tk-tag.err { color: var(--danger); border-color: rgba(248, 81, 73, 0.45); }
+		.tk-tag.warn { color: #e3b341; border-color: rgba(210, 153, 34, 0.45); }
 
 		.tk-key-row {
 			display: flex;
@@ -581,10 +664,18 @@
 		}
 	`;
 
+	const REFINE_PRESETS = [
+		{ id: 'concise', labelKey: 'refineConcise', instruction: 'Make this section tighter and more concise while keeping all 5W+1H facts.' },
+		{ id: 'formal', labelKey: 'refineFormal', instruction: 'Elevate to formal police MDT legal phrasing while keeping every fact accurate.' },
+		{ id: 'detail', labelKey: 'refineDetail', instruction: 'Include all relevant chronological details from the original notes without inventing any facts.' },
+		{ id: 'fix', labelKey: 'refineFix', instruction: 'Fix grammar, spelling, and 5W+1H bold formatting cleanly.' }
+	];
+
 	function createDrawerController(callbacks) {
 		const host = document.createElement('div');
 		host.id = 'tk-xpp-ext-host';
-		const shadow = host.attachShadow({ mode: 'open' });
+		// S1: Closed shadow root prevents third-party MDT page scripts from reading drawer DOM or inputs
+		const shadow = host.attachShadow({ mode: 'closed' });
 
 		const style = document.createElement('style');
 		style.textContent = DRAWER_CSS;
@@ -615,7 +706,7 @@
 				<div class="tk-tabs" role="tablist">
 					<button type="button" class="tk-tab-btn active" role="tab" aria-selected="true" data-tab="editor" id="tkTabEditor">Editor</button>
 					<button type="button" class="tk-tab-btn" role="tab" aria-selected="false" data-tab="history" id="tkTabHistory"><span id="tkTabHistoryLbl">Riwayat</span> <span class="tk-badge-num" id="tkHistBadge">0</span></button>
-					<button type="button" class="tk-tab-btn" role="tab" aria-selected="false" data-tab="settings" id="tkTabSettings">Pengaturan</button>
+					<button type="button" class="tk-tab-btn" role="tab" aria-selected="false" data-tab="settings" id="tkTabSettings"><span id="tkTabSettingsLbl">Pengaturan</span> <span class="tk-pill warn" id="tkUnsavedPill" hidden>belum disimpan</span></button>
 				</div>
 
 				<div class="tk-body">
@@ -654,7 +745,7 @@
 
 						<div class="tk-card" id="tkInputCard">
 							<div class="tk-card-head">
-								<span><span id="tkNotesTitle">Catatan Insiden</span> <span class="tk-muted" id="tkWordStats">0w</span></span>
+								<span><span id="tkNotesTitle">Catatan Insiden</span> <span class="tk-muted" id="tkWordStats">0w</span> <span class="tk-muted ok" id="tkDraftBadge" hidden></span></span>
 								<div class="tk-row">
 									<button type="button" class="tk-btn tk-btn-sm" id="tkPullMdtBtn">Tarik MDT</button>
 									<button type="button" class="tk-btn tk-btn-sm" id="tkPresetIdBtn">Contoh ID</button>
@@ -675,6 +766,16 @@
 									<div>
 										<button type="button" class="tk-btn tk-btn-sm" id="tkAddTacBtn">+ Tambah TAC</button>
 									</div>
+								</div>
+
+								<!-- F4: Pre-flight 5W+1H coverage indicators -->
+								<div class="tk-5w-bar" id="tk5wBar" aria-label="5W+1H Coverage">
+									<span class="tk-5w-pill" data-5w="when">When</span>
+									<span class="tk-5w-pill" data-5w="who">Who</span>
+									<span class="tk-5w-pill" data-5w="where">Where</span>
+									<span class="tk-5w-pill" data-5w="what">What</span>
+									<span class="tk-5w-pill" data-5w="why">Why</span>
+									<span class="tk-5w-pill" data-5w="how">How</span>
 								</div>
 
 								<div class="tk-row tk-between">
@@ -708,29 +809,58 @@
 								<span class="tk-step-pill" data-step="narrative">Narrative</span>
 							</div>
 
+							<!-- B7: Truncated output warning -->
+							<div class="tk-alert warn" id="tkTruncatedBanner" hidden></div>
+
+							<!-- F3: Local Fact Guard results -->
+							<div class="tk-alert" id="tkFactGuardBanner" hidden></div>
+
+							<!-- U2/B1: Raw fallback box when AI output has no valid headers -->
+							<div class="tk-stack-sm" id="tkRawFallbackWrap" hidden>
+								<div class="tk-row tk-between">
+									<span class="tk-muted err" id="tkRawFallbackTitle">Output Mentah AI</span>
+									<button type="button" class="tk-btn tk-btn-xs" id="tkCopyRawBtn">copy</button>
+								</div>
+								<pre class="tk-raw-pre" id="tkRawFallbackPre"></pre>
+							</div>
+
 							<div id="tkPreviewPane" class="tk-stack">
+								<span class="tk-hint" id="tkEditableHint"></span>
+
 								<div>
 									<div class="tk-row tk-between" style="margin-bottom:4px;">
 										<span class="tk-muted">Reasonable Suspicion</span>
-										<button type="button" class="tk-btn tk-btn-sm" data-copy-sec="rs">copy</button>
+										<div class="tk-row">
+											<button type="button" class="tk-btn tk-btn-xs" data-refine-toggle="rs">↻</button>
+											<button type="button" class="tk-btn tk-btn-xs" data-copy-sec="rs">copy</button>
+										</div>
 									</div>
-									<div class="tk-output-box" id="tkOutRs" data-placeholder="Reasonable suspicion..."></div>
+									<div class="tk-refine-bar" data-refine-bar="rs" hidden></div>
+									<div class="tk-output-box" id="tkOutRs" contenteditable="true" spellcheck="false" data-placeholder="Reasonable suspicion..."></div>
 								</div>
 
 								<div>
 									<div class="tk-row tk-between" style="margin-bottom:4px;">
 										<span class="tk-muted">Probable Cause</span>
-										<button type="button" class="tk-btn tk-btn-sm" data-copy-sec="pc">copy</button>
+										<div class="tk-row">
+											<button type="button" class="tk-btn tk-btn-xs" data-refine-toggle="pc">↻</button>
+											<button type="button" class="tk-btn tk-btn-xs" data-copy-sec="pc">copy</button>
+										</div>
 									</div>
-									<div class="tk-output-box" id="tkOutPc" data-placeholder="Probable cause..."></div>
+									<div class="tk-refine-bar" data-refine-bar="pc" hidden></div>
+									<div class="tk-output-box" id="tkOutPc" contenteditable="true" spellcheck="false" data-placeholder="Probable cause..."></div>
 								</div>
 
 								<div>
 									<div class="tk-row tk-between" style="margin-bottom:4px;">
 										<span class="tk-muted">Narrative</span>
-										<button type="button" class="tk-btn tk-btn-sm" data-copy-sec="narrative">copy</button>
+										<div class="tk-row">
+											<button type="button" class="tk-btn tk-btn-xs" data-refine-toggle="narrative">↻</button>
+											<button type="button" class="tk-btn tk-btn-xs" data-copy-sec="narrative">copy</button>
+										</div>
 									</div>
-									<div class="tk-output-box" id="tkOutNar" data-placeholder="Chronological narrative..."></div>
+									<div class="tk-refine-bar" data-refine-bar="narrative" hidden></div>
+									<div class="tk-output-box" id="tkOutNar" contenteditable="true" spellcheck="false" data-placeholder="Chronological narrative..."></div>
 								</div>
 
 								<div id="tkOutTacList" class="tk-stack"></div>
@@ -768,22 +898,24 @@
 							</div>
 						</div>
 
+						<!-- S3: Read-only Execution Mode summary; editable only in privileged Full Options -->
 						<div class="tk-card">
-							<span class="tk-field-label" id="tkExecModeLabel">Mode Eksekusi</span>
-							<select class="tk-ctrl" id="tkSetExecMode">
-								<option value="direct">Direct AI API (OpenRouter / Groq)</option>
-								<option value="php-proxy">PHP Backend Proxy (generate.php)</option>
-							</select>
+							<div class="tk-card-head">
+								<span id="tkExecModeLabel">Mode Eksekusi</span>
+								<button type="button" class="tk-btn tk-btn-sm" id="tkOpenOptionsBtn">Buka Full Options</button>
+							</div>
+							<div class="tk-row">
+								<span class="tk-tag or" id="tkExecModeBadge">Direct AI API</span>
+								<span class="tk-muted" id="tkProxyHostLabel"></span>
+							</div>
 							<span class="tk-hint" id="tkExecHint"></span>
 						</div>
 
+						<!-- S2: Stream-Safe Write-Only / ID-based Key Manager (zero raw keys in content world) -->
 						<div class="tk-card" id="tkSetKeysCard">
 							<div class="tk-card-head">
 								<span id="tkKeyManagerTitle">API Keys (Aman untuk Stream)</span>
-								<div class="tk-row">
-									<button type="button" class="tk-btn tk-btn-sm" id="tkToggleRevealBtn">Tampilkan</button>
-									<button type="button" class="tk-btn tk-btn-sm" id="tkTestAllKeysBtn">Tes Semua Key</button>
-								</div>
+								<button type="button" class="tk-btn tk-btn-sm" id="tkTestAllKeysBtn">Tes Semua Key</button>
 							</div>
 							<div class="tk-row">
 								<input type="password" class="tk-ctrl" id="tkAddKeyInput" style="flex:1;" autocomplete="off" spellcheck="false">
@@ -793,16 +925,17 @@
 							<span class="tk-hint" id="tkKeyHint"></span>
 						</div>
 
-						<div class="tk-card" id="tkSetProxyCard" hidden>
-							<div class="tk-card-head">
-								<span id="tkProxyTitle">PHP Proxy Endpoint (generate.php)</span>
-								<div class="tk-row">
-									<button type="button" class="tk-btn tk-btn-sm" id="tkTestProxyBtn">Tes Endpoint</button>
-									<button type="button" class="tk-btn tk-btn-sm" id="tkOpenOptionsBtn">Full Options</button>
-								</div>
+						<!-- F5: Officer Profile -->
+						<div class="tk-card">
+							<span class="tk-field-label" id="tkOfficerProfileTitle">Profil Petugas (Opsional)</span>
+							<div class="tk-grid-2">
+								<input type="text" class="tk-ctrl" id="tkProfRank" placeholder="Rank (e.g. Deputy)">
+								<input type="text" class="tk-ctrl" id="tkProfName" placeholder="Name (e.g. Mat Anee)">
+								<input type="text" class="tk-ctrl" id="tkProfBadge" placeholder="Badge # (e.g. #4021)">
+								<input type="text" class="tk-ctrl" id="tkProfCallsign" placeholder="Callsign (e.g. 62-KING-002)">
 							</div>
-							<input type="url" class="tk-ctrl" id="tkSetProxyUrl" placeholder="http://localhost:8000/generate.php">
-							<span class="tk-hint" id="tkProxyHint"></span>
+							<input type="text" class="tk-ctrl" id="tkProfDept" placeholder="Department (e.g. BCSO / Alta PD)">
+							<span class="tk-hint" id="tkOfficerProfileHint"></span>
 						</div>
 
 						<div class="tk-card">
@@ -839,7 +972,8 @@
 			closeBtn: q('#tkCloseBtn'),
 			tabEditor: q('#tkTabEditor'),
 			tabHistoryLbl: q('#tkTabHistoryLbl'),
-			tabSettings: q('#tkTabSettings'),
+			tabSettingsLbl: q('#tkTabSettingsLbl'),
+			unsavedPill: q('#tkUnsavedPill'),
 			onboardBanner: q('#tkOnboardBanner'),
 			onboardTitle: q('#tkOnboardTitle'),
 			onboardDesc: q('#tkOnboardDesc'),
@@ -849,6 +983,7 @@
 			langSelect: q('#tkLangSelect'),
 			notesTitle: q('#tkNotesTitle'),
 			wordStats: q('#tkWordStats'),
+			draftBadge: q('#tkDraftBadge'),
 			pullMdtBtn: q('#tkPullMdtBtn'),
 			presetIdBtn: q('#tkPresetIdBtn'),
 			presetEnBtn: q('#tkPresetEnBtn'),
@@ -861,6 +996,7 @@
 			robMainInput: q('#tkRobberyMainInput'),
 			tacList: q('#tkTacList'),
 			addTacBtn: q('#tkAddTacBtn'),
+			fiveWBar: q('#tk5wBar'),
 			autoApplyChk: q('#tkAutoApplyChk'),
 			autoFillLbl: q('#tkAutoFillLbl'),
 			costEst: q('#tkCostEst'),
@@ -874,7 +1010,14 @@
 			copyAllBtn: q('#tkCopyAllBtn'),
 			copyDiscordBtn: q('#tkCopyDiscordBtn'),
 			stepper: q('#tkStepper'),
+			truncatedBanner: q('#tkTruncatedBanner'),
+			factGuardBanner: q('#tkFactGuardBanner'),
+			rawFallbackWrap: q('#tkRawFallbackWrap'),
+			rawFallbackTitle: q('#tkRawFallbackTitle'),
+			rawFallbackPre: q('#tkRawFallbackPre'),
+			copyRawBtn: q('#tkCopyRawBtn'),
 			previewPane: q('#tkPreviewPane'),
+			editableHint: q('#tkEditableHint'),
 			diffPane: q('#tkDiffPane'),
 			outRs: q('#tkOutRs'),
 			outPc: q('#tkOutPc'),
@@ -888,22 +1031,24 @@
 			uiLangLabel: q('#tkUiLangLabel'),
 			uiLangSeg: q('#tkUiLangSeg'),
 			execModeLabel: q('#tkExecModeLabel'),
+			execModeBadge: q('#tkExecModeBadge'),
+			proxyHostLabel: q('#tkProxyHostLabel'),
 			execHint: q('#tkExecHint'),
-			setExecMode: q('#tkSetExecMode'),
+			openOptionsBtn: q('#tkOpenOptionsBtn'),
 			setKeysCard: q('#tkSetKeysCard'),
 			keyManagerTitle: q('#tkKeyManagerTitle'),
-			toggleRevealBtn: q('#tkToggleRevealBtn'),
 			testAllKeysBtn: q('#tkTestAllKeysBtn'),
 			addKeyInput: q('#tkAddKeyInput'),
 			addKeyBtn: q('#tkAddKeyBtn'),
 			keyList: q('#tkKeyList'),
 			keyHint: q('#tkKeyHint'),
-			setProxyCard: q('#tkSetProxyCard'),
-			proxyTitle: q('#tkProxyTitle'),
-			setProxyUrl: q('#tkSetProxyUrl'),
-			testProxyBtn: q('#tkTestProxyBtn'),
-			openOptionsBtn: q('#tkOpenOptionsBtn'),
-			proxyHint: q('#tkProxyHint'),
+			officerProfileTitle: q('#tkOfficerProfileTitle'),
+			officerProfileHint: q('#tkOfficerProfileHint'),
+			profRank: q('#tkProfRank'),
+			profName: q('#tkProfName'),
+			profBadge: q('#tkProfBadge'),
+			profCallsign: q('#tkProfCallsign'),
+			profDept: q('#tkProfDept'),
 			behaviorTitle: q('#tkBehaviorTitle'),
 			optAutoJoin: q('#tkOptAutoJoin'),
 			optStreamEdit: q('#tkOptStreamEdit'),
@@ -925,13 +1070,19 @@
 			baselineSections: null,
 			isStreaming: false,
 			isGenerating: false,
+			parseFailed: false,
 			inputCollapsed: false,
 			diffMode: false,
-			settings: { ...Constants.DEFAULT_SETTINGS },
+			settingsDirty: false,
+			settings: {
+				...Constants.DEFAULT_SETTINGS,
+				hasApiKeys: false,
+				hasPhpProxy: false,
+				phpProxyHost: '',
+				keys: []
+			},
 			promptOverhead: null,
-			draftKeys: [],
-			revealKeys: false,
-			keyHealth: new Map(), // index -> test result
+			keyHealth: new Map(), // keyId -> test result
 			history: [],
 			currentIncidentId: '',
 			histFilter: 'all',
@@ -942,26 +1093,84 @@
 		let outputDirty = false;
 		let outputRaf = null;
 		let toastTimer = null;
+		let draftBadgeTimer = null;
 		let histSearchTimer = null;
 		let clearConfirmTimer = null;
 		let clearConfirmArmed = false;
 
+		// U1: Track original page marginRight so Docked mode pushes MDT cleanly and restores on close
+		let savedPageMarginRight = null;
+		let pagePushed = false;
+
 		const tr = (key) => Client.t(state.settings.uiLang, key);
 
-		function hasAnyOutput(sections = state.sections) {
-			return Boolean(
-				sections?.rs ||
-				sections?.pc ||
-				sections?.narrative ||
-				(Array.isArray(sections?.tacs) && sections.tacs.length > 0)
-			);
+		function syncPagePush(widthPx = state.settings.drawerWidth) {
+			const shouldPush = state.isOpen && state.settings.drawerDocked !== false;
+			if (shouldPush) {
+				if (!pagePushed) {
+					savedPageMarginRight = document.documentElement.style.marginRight;
+					pagePushed = true;
+				}
+				const clamped = Math.min(780, Math.max(420, parseInt(widthPx, 10) || 540));
+				// Only push if viewport is wide enough to keep MDT readable
+				if (window.innerWidth > clamped + 320) {
+					document.documentElement.style.marginRight = `${clamped}px`;
+				} else {
+					document.documentElement.style.marginRight = savedPageMarginRight || '';
+				}
+			} else if (pagePushed) {
+				document.documentElement.style.marginRight = savedPageMarginRight || '';
+				pagePushed = false;
+			}
+		}
+
+		function setSettingsDirty(flag) {
+			state.settingsDirty = Boolean(flag);
+			el.unsavedPill.hidden = !state.settingsDirty;
+		}
+
+		function populateRefineBar(barEl, sectionKey, sectionLabel) {
+			barEl.innerHTML = '';
+			for (const preset of REFINE_PRESETS) {
+				const btn = document.createElement('button');
+				btn.type = 'button';
+				btn.className = 'tk-btn tk-btn-xs';
+				btn.textContent = tr(preset.labelKey);
+				btn.addEventListener('click', () => {
+					barEl.hidden = true;
+					const currentText = getSectionTextByKey(sectionKey);
+					const active = getRawInputs();
+					callbacks.onRefineSection?.({
+						sectionKey,
+						sectionLabel,
+						currentText,
+						instruction: preset.instruction,
+						originalNotes: active.combined,
+						model: el.modelSelect.value,
+						lang: el.langSelect.value
+					});
+				});
+				barEl.appendChild(btn);
+			}
+		}
+
+		function getSectionTextByKey(sectionKey) {
+			if (sectionKey === 'rs') return state.sections.rs || '';
+			if (sectionKey === 'pc') return state.sections.pc || '';
+			if (sectionKey === 'narrative') return state.sections.narrative || '';
+			if (sectionKey.startsWith('tac-')) {
+				const num = parseInt(sectionKey.slice(4), 10);
+				return (state.sections.tacs || []).find(t => t.num === num)?.text || '';
+			}
+			return '';
 		}
 
 		function applyTranslations() {
 			el.closeBtn.textContent = tr('close');
 			el.tabEditor.textContent = tr('tabEditor');
 			el.tabHistoryLbl.textContent = tr('tabHistory');
-			el.tabSettings.textContent = tr('tabSettings');
+			el.tabSettingsLbl.textContent = tr('tabSettings');
+			el.unsavedPill.textContent = tr('unsaved');
 			el.onboardTitle.textContent = tr('onboardTitle');
 			el.onboardDesc.textContent = tr('onboardDesc');
 			el.onboardCta.textContent = tr('onboardCta');
@@ -982,6 +1191,8 @@
 			el.diffToggleBtn.textContent = state.diffMode ? tr('previewView') : tr('diffView');
 			el.copyAllBtn.textContent = tr('copyRich');
 			el.copyDiscordBtn.textContent = tr('copyDiscord');
+			el.rawFallbackTitle.textContent = tr('rawFallbackTitle');
+			el.editableHint.textContent = tr('editableHint');
 			el.outRs.dataset.placeholder = tr('rsPlaceholder');
 			el.outPc.dataset.placeholder = tr('pcPlaceholder');
 			el.outNar.dataset.placeholder = tr('narPlaceholder');
@@ -999,25 +1210,27 @@
 			});
 			el.uiLangLabel.textContent = tr('uiLangLabel');
 			el.execModeLabel.textContent = tr('execMode');
-			el.setExecMode.options[0].textContent = tr('execDirect');
-			el.setExecMode.options[1].textContent = tr('execProxy');
 			el.execHint.textContent = tr('execHint');
+			el.openOptionsBtn.textContent = tr('openFullOptions');
 			el.keyManagerTitle.textContent = tr('keyManagerTitle');
-			el.toggleRevealBtn.textContent = state.revealKeys ? tr('hideKeys') : tr('revealKeys');
 			el.testAllKeysBtn.textContent = tr('testAllKeys');
 			el.addKeyInput.placeholder = tr('addKeyPlaceholder');
 			el.addKeyBtn.textContent = tr('addKeyBtn');
 			el.keyHint.textContent = tr('keyHint');
-			el.proxyTitle.textContent = tr('proxyTitle');
-			el.testProxyBtn.textContent = tr('testEndpoint');
-			el.openOptionsBtn.textContent = tr('openFullOptions');
-			el.proxyHint.textContent = tr('proxyHint');
+			el.officerProfileTitle.textContent = tr('officerProfileTitle');
+			el.officerProfileHint.textContent = tr('officerProfileHint');
 			el.behaviorTitle.textContent = tr('behaviorTitle');
 			el.optAutoJoin.textContent = tr('optAutoJoin');
 			el.optStreamEdit.textContent = tr('optStreamEdit');
 			el.optAutoLeave.textContent = tr('optAutoLeave');
 			el.optStrictMin.textContent = tr('optStrictMin');
 			el.saveSettingsBtn.textContent = tr('saveSettings');
+
+			// Refresh static refine bars
+			populateRefineBar(q('[data-refine-bar="rs"]'), 'rs', 'Reasonable Suspicion');
+			populateRefineBar(q('[data-refine-bar="pc"]'), 'pc', 'Probable Cause');
+			populateRefineBar(q('[data-refine-bar="narrative"]'), 'narrative', 'Narrative');
+
 			syncDockButton();
 			updateStats();
 		}
@@ -1028,11 +1241,13 @@
 			el.dockBtn.title = docked ? tr('dockTitle') : tr('overlayTitle');
 			el.dockBtn.classList.toggle('tk-btn-active', docked);
 			el.backdrop.classList.toggle('open', state.isOpen && !docked);
+			syncPagePush();
 		}
 
 		function applyDrawerWidth(px) {
 			const clamped = Math.min(780, Math.max(420, parseInt(px, 10) || 540));
 			el.drawer.style.setProperty('--tk-drawer-w', `${clamped}px`);
+			syncPagePush(clamped);
 		}
 
 		function showToast(message, kind = '', actions = [], autoHideMs = 0) {
@@ -1098,6 +1313,7 @@
 			el.drawer.classList.remove('open');
 			el.drawer.setAttribute('aria-hidden', 'true');
 			el.backdrop.classList.remove('open');
+			syncPagePush();
 		}
 
 		function switchTab(tabName) {
@@ -1143,6 +1359,27 @@
 			return { mode: 'standard', main: text, tacs: [], combined: text };
 		}
 
+		function emitDraftUpdate() {
+			callbacks.onDraftChange?.({
+				reportMode: state.reportMode,
+				standardText: el.stdInput.value,
+				robberyMain: el.robMainInput.value,
+				tacs: state.tacEntries.map(t => ({ num: t.num, text: t.text }))
+			});
+		}
+
+		function update5W1H(text) {
+			if (!FactGuard || !el.fiveWBar) return;
+			const cov = FactGuard.check5W1H(text);
+			el.fiveWBar.querySelectorAll('[data-5w]').forEach(pill => {
+				const key = pill.dataset['5w'];
+				const hit = Boolean(cov[key]);
+				pill.classList.toggle('hit', hit);
+				const base = key.charAt(0).toUpperCase() + key.slice(1);
+				pill.textContent = hit ? `✓ ${base}` : base;
+			});
+		}
+
 		function updateStats() {
 			const active = getRawInputs();
 			const words = Client.countWords(active.combined);
@@ -1154,6 +1391,8 @@
 				el.wordStats.textContent = `${words}w`;
 				el.wordStats.classList.remove('warn');
 			}
+
+			update5W1H(active.combined);
 
 			const sel = el.modelSelect.value || 'auto';
 			const modelId = sel === 'auto' ? Constants.OPENROUTER_MODEL : sel.split(':').slice(1).join(':') || sel;
@@ -1208,6 +1447,7 @@
 					const n = parseInt(numIn.value, 10);
 					entry.num = Number.isFinite(n) && n >= 1 && n <= 99 ? n : num;
 					numIn.value = String(entry.num);
+					emitDraftUpdate();
 				});
 				lbl.appendChild(numIn);
 				head.appendChild(lbl);
@@ -1221,6 +1461,7 @@
 						state.tacEntries.splice(idx, 1);
 						renderTacInputs();
 						updateStats();
+						emitDraftUpdate();
 					});
 					head.appendChild(rm);
 				}
@@ -1233,6 +1474,7 @@
 				ta.addEventListener('input', () => {
 					entry.text = ta.value;
 					updateStats();
+					emitDraftUpdate();
 				});
 				ta.addEventListener('keydown', e => {
 					if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
@@ -1339,11 +1581,53 @@
 			}
 		}
 
+		function setTruncatedWarning(truncated) {
+			el.truncatedBanner.hidden = !truncated;
+			if (truncated) {
+				el.truncatedBanner.textContent = `⚠ ${tr('truncatedWarn')}`;
+			}
+		}
+
+		function setFactAudit(audit) {
+			if (!audit) {
+				el.factGuardBanner.hidden = true;
+				return;
+			}
+			el.factGuardBanner.hidden = false;
+			if (audit.ok) {
+				el.factGuardBanner.className = 'tk-alert ok';
+				el.factGuardBanner.textContent = `✓ ${tr('factGuardOk')}`;
+				return;
+			}
+			el.factGuardBanner.className = 'tk-alert warn';
+			const lines = [];
+			if (audit.missing?.length) {
+				lines.push(`⚠ ${tr('factGuardMissing')} ${audit.missing.map(m => m.value).join(', ')}`);
+			}
+			if (audit.added?.length) {
+				lines.push(`⚠ ${tr('factGuardAdded')} ${audit.added.map(a => a.value).join(', ')}`);
+			}
+			el.factGuardBanner.textContent = lines.join('\n');
+			el.factGuardBanner.style.whiteSpace = 'pre-line';
+		}
+
 		function flushOutputDom() {
 			outputRaf = null;
 			outputDirty = false;
-			const sections = state.sections || { rs: '', pc: '', narrative: '', tacs: [] };
+			const sections = state.sections || { rs: '', pc: '', narrative: '', tacs: [], raw: '' };
 			const isStreaming = state.isStreaming;
+
+			// U2 / B1: Show Raw fallback box if parsing produced zero sections
+			const showRaw = state.parseFailed && Boolean(sections.raw);
+			el.rawFallbackWrap.hidden = !showRaw;
+			if (showRaw) {
+				el.rawFallbackPre.textContent = sections.raw;
+			}
+
+			const editableVal = isStreaming ? 'false' : 'true';
+			el.outRs.setAttribute('contenteditable', editableVal);
+			el.outPc.setAttribute('contenteditable', editableVal);
+			el.outNar.setAttribute('contenteditable', editableVal);
 
 			if (sections.rs !== renderedCache.rs) {
 				renderedCache.rs = sections.rs;
@@ -1363,7 +1647,6 @@
 				}
 			}
 
-			// Incremental in-place TAC card diffing (avoids full teardown every token)
 			const tacs = Array.isArray(sections.tacs) ? sections.tacs : [];
 			const nextNums = new Set(tacs.map(t => t.num));
 			for (const [num, entry] of renderedCache.tacMap.entries()) {
@@ -1383,25 +1666,57 @@
 					const lbl = document.createElement('span');
 					lbl.className = 'tk-muted';
 					lbl.textContent = `POV TAC-${tac.num}`;
+
+					const rightActs = document.createElement('div');
+					rightActs.className = 'tk-row';
+					const refineToggle = document.createElement('button');
+					refineToggle.type = 'button';
+					refineToggle.className = 'tk-btn tk-btn-xs';
+					refineToggle.textContent = '↻';
+					refineToggle.title = tr('refineBtn');
+
 					const cp = document.createElement('button');
 					cp.type = 'button';
-					cp.className = 'tk-btn tk-btn-sm';
+					cp.className = 'tk-btn tk-btn-xs';
 					cp.textContent = 'copy';
 					cp.addEventListener('click', () => {
 						const cur = (state.sections.tacs || []).find(t => t.num === tac.num);
 						if (cur) copySectionToClipboard(cur.text, cp);
 					});
+					rightActs.appendChild(refineToggle);
+					rightActs.appendChild(cp);
 					row.appendChild(lbl);
-					row.appendChild(cp);
+					row.appendChild(rightActs);
+
+					const refineBar = document.createElement('div');
+					refineBar.className = 'tk-refine-bar';
+					refineBar.hidden = true;
+					populateRefineBar(refineBar, `tac-${tac.num}`, `POV TAC-${tac.num}`);
+					refineToggle.addEventListener('click', () => {
+						refineBar.hidden = !refineBar.hidden;
+					});
 
 					const box = document.createElement('div');
 					box.className = 'tk-output-box';
+					box.setAttribute('contenteditable', editableVal);
+					box.spellcheck = false;
+					box.addEventListener('blur', () => {
+						const md = Parser.htmlBoldToMd(box);
+						const cur = (state.sections.tacs || []).find(t => t.num === tac.num);
+						if (cur) {
+							cur.text = md;
+							entry.text = md;
+						}
+					});
+
 					card.appendChild(row);
+					card.appendChild(refineBar);
 					card.appendChild(box);
 					el.outTacList.appendChild(card);
 					entry = { card, box, text: null };
 					renderedCache.tacMap.set(tac.num, entry);
 				}
+				entry.box.setAttribute('contenteditable', editableVal);
 				if (entry.text !== tac.text) {
 					entry.text = tac.text;
 					entry.box.innerHTML = tac.text ? Parser.mdToHtmlBold(tac.text) : '';
@@ -1414,16 +1729,17 @@
 				renderDiffPane();
 			}
 
-			const hasAny = hasAnyOutput(sections);
+			const hasAny = Parser.hasAnySection(sections);
 			el.applyMdtBtn.disabled = !hasAny || state.isGenerating;
 			el.copyAllBtn.disabled = !hasAny;
 			el.copyDiscordBtn.disabled = !hasAny;
 			el.diffToggleBtn.disabled = !hasAny;
 		}
 
-		function renderSectionsOutput(sections, { isStreaming = false } = {}) {
+		function renderSectionsOutput(sections, { isStreaming = false, parseFailed = false } = {}) {
 			state.sections = sections;
 			state.isStreaming = Boolean(isStreaming);
+			state.parseFailed = Boolean(parseFailed);
 			outputDirty = true;
 
 			if (!state.isOpen) {
@@ -1440,6 +1756,22 @@
 			if (!outputRaf) {
 				outputRaf = requestAnimationFrame(flushOutputDom);
 			}
+		}
+
+		function updateSingleSection(sectionKey, mdText, isStreaming) {
+			const next = {
+				...state.sections,
+				tacs: Array.isArray(state.sections.tacs) ? state.sections.tacs.map(t => ({ ...t })) : []
+			};
+			if (sectionKey === 'rs') next.rs = mdText;
+			else if (sectionKey === 'pc') next.pc = mdText;
+			else if (sectionKey === 'narrative') next.narrative = mdText;
+			else if (sectionKey.startsWith('tac-')) {
+				const num = parseInt(sectionKey.slice(4), 10);
+				const found = next.tacs.find(t => t.num === num);
+				if (found) found.text = mdText;
+			}
+			renderSectionsOutput(next, { isStreaming, parseFailed: false });
 		}
 
 		async function copySectionToClipboard(mdText, btn, markdownOnly = false) {
@@ -1470,7 +1802,7 @@
 		function setGenerating(flag) {
 			state.isGenerating = flag;
 			updateStats();
-			const hasAny = hasAnyOutput(state.sections);
+			const hasAny = Parser.hasAnySection(state.sections);
 			el.applyMdtBtn.disabled = !hasAny || flag;
 		}
 
@@ -1492,9 +1824,9 @@
 			});
 		}
 
+		// S2 + B4: Key Manager strictly uses sanitized key summaries + fingerprint IDs (no raw keys!)
 		function renderKeyManager() {
-			const keys = state.draftKeys;
-			const activeIdx = keys.length ? ((state.settings.keyIndex || 0) % keys.length) : 0;
+			const keys = Array.isArray(state.settings.keys) ? state.settings.keys : [];
 			el.keyList.innerHTML = '';
 
 			if (!keys.length) {
@@ -1502,34 +1834,38 @@
 				return;
 			}
 
-			keys.forEach((key, idx) => {
-				const prov = Client.detectKeyProvider(key);
-				const isActive = idx === activeIdx;
-				const health = state.keyHealth.get(idx);
-
+			for (const entry of keys) {
+				const health = state.keyHealth.get(entry.id);
 				const row = document.createElement('div');
-				row.className = `tk-key-row ${isActive ? 'active' : ''}`.trim();
+				row.className = `tk-key-row ${entry.active ? 'active' : ''}`.trim();
 
 				const left = document.createElement('div');
 				left.className = 'tk-row';
 				left.style.minWidth = '0';
 
 				const provTag = document.createElement('span');
-				provTag.className = `tk-tag ${prov === 'groq' ? 'groq' : 'or'}`;
-				provTag.textContent = prov === 'groq' ? 'Groq' : (prov === 'openrouter' ? 'OpenRouter' : 'Key');
+				provTag.className = `tk-tag ${entry.provider === 'groq' ? 'groq' : 'or'}`;
+				provTag.textContent = entry.provider === 'groq' ? 'Groq' : (entry.provider === 'openrouter' ? 'OpenRouter' : 'Key');
 
 				const code = document.createElement('span');
 				code.className = 'tk-key-code';
-				code.textContent = state.revealKeys ? key : Client.maskApiKey(key);
+				code.textContent = entry.masked;
 
 				left.appendChild(provTag);
 				left.appendChild(code);
 
-				if (isActive) {
+				if (entry.active) {
 					const activeTag = document.createElement('span');
 					activeTag.className = 'tk-tag ok';
 					activeTag.textContent = tr('keyActiveBadge');
 					left.appendChild(activeTag);
+				}
+
+				if (entry.cooldownMs > 0) {
+					const cdTag = document.createElement('span');
+					cdTag.className = `tk-tag ${entry.cooldownReason === 'invalid' ? 'err' : 'warn'}`;
+					cdTag.textContent = `${entry.cooldownReason || 'cooldown'} ${Math.ceil(entry.cooldownMs / 1000)}s`;
+					left.appendChild(cdTag);
 				}
 
 				if (health) {
@@ -1541,16 +1877,12 @@
 
 				const right = document.createElement('div');
 				right.className = 'tk-row';
-				if (!isActive) {
+				if (!entry.active) {
 					const useBtn = document.createElement('button');
 					useBtn.type = 'button';
 					useBtn.className = 'tk-btn tk-btn-sm';
 					useBtn.textContent = tr('setActive');
-					useBtn.addEventListener('click', () => {
-						state.settings.keyIndex = idx;
-						callbacks.onSetKeyIndex?.(idx);
-						renderKeyManager();
-					});
+					useBtn.addEventListener('click', () => callbacks.onSetActiveKey?.(entry.id));
 					right.appendChild(useBtn);
 				}
 
@@ -1560,51 +1892,63 @@
 				rmBtn.textContent = '×';
 				rmBtn.title = tr('remove');
 				rmBtn.addEventListener('click', () => {
-					state.draftKeys.splice(idx, 1);
-					state.keyHealth.clear();
-					renderKeyManager();
+					state.keyHealth.delete(entry.id);
+					callbacks.onRemoveKey?.(entry.id);
 				});
 				right.appendChild(rmBtn);
 
 				row.appendChild(left);
 				row.appendChild(right);
 				el.keyList.appendChild(row);
-			});
+			}
 		}
 
-		function applySettingsToUi(settings, overhead = null) {
-			state.settings = { ...Constants.DEFAULT_SETTINGS, ...settings };
+		function applySettingsToUi(settings, overhead = null, { fromStorageEvent = false, forceKeysSync = false } = {}) {
+			state.settings = { ...state.settings, ...settings };
 			if (overhead) state.promptOverhead = overhead;
-			state.draftKeys = [...(state.settings.apiKeys || [])];
 
 			el.modelSelect.value = state.settings.model || 'auto';
 			el.langSelect.value = state.settings.lang || 'auto';
 			el.autoApplyChk.checked = state.settings.autoApplyOnGenerate !== false;
-			el.setExecMode.value = state.settings.executionMode || 'direct';
-			el.setProxyUrl.value = state.settings.phpProxyUrl || '';
-			el.setAutoJoin.checked = state.settings.autoJoinEditor !== false;
-			el.setStreamEdit.checked = state.settings.streamEditToMdt !== false;
-			el.setAutoLeave.checked = Boolean(state.settings.autoLeaveAfterApply);
-			el.setStrictMin.checked = Boolean(state.settings.strictMinWords);
+
+			// Read-only execution mode indicator
+			const isProxy = state.settings.executionMode === 'php-proxy';
+			el.execModeBadge.textContent = isProxy ? 'PHP Proxy' : 'Direct AI API';
+			el.execModeBadge.className = `tk-tag ${isProxy ? 'groq' : 'or'}`;
+			el.proxyHostLabel.textContent = isProxy ? (state.settings.phpProxyHost || '(URL not set)') : '';
+
+			// B3: Do not wipe unsaved Settings form edits when external storage events arrive
+			if (!fromStorageEvent || !state.settingsDirty) {
+				el.setAutoJoin.checked = state.settings.autoJoinEditor !== false;
+				el.setStreamEdit.checked = state.settings.streamEditToMdt !== false;
+				el.setAutoLeave.checked = Boolean(state.settings.autoLeaveAfterApply);
+				el.setStrictMin.checked = Boolean(state.settings.strictMinWords);
+				const op = state.settings.officerProfile || {};
+				el.profRank.value = op.rank || '';
+				el.profName.value = op.name || '';
+				el.profBadge.value = op.badge || '';
+				el.profCallsign.value = op.callsign || '';
+				el.profDept.value = op.department || '';
+				setSettingsDirty(false);
+			}
 
 			el.uiLangSeg.querySelectorAll('button').forEach(b => {
 				b.classList.toggle('on', b.dataset.uilang === state.settings.uiLang);
 			});
 
 			applyDrawerWidth(state.settings.drawerWidth);
-			syncSettingsVisibility();
-			renderKeyManager();
+			if (!fromStorageEvent || forceKeysSync || !state.settingsDirty) {
+				renderKeyManager();
+			} else {
+				// Always reflect saved server key list cleanly
+				renderKeyManager();
+			}
+
 			el.onboardBanner.hidden = !(
 				state.settings.executionMode === 'direct' &&
-				(!state.settings.apiKeys || state.settings.apiKeys.length === 0)
+				!state.settings.hasApiKeys
 			);
 			applyTranslations();
-		}
-
-		function syncSettingsVisibility() {
-			const isProxy = el.setExecMode.value === 'php-proxy';
-			el.setProxyCard.hidden = !isProxy;
-			el.setKeysCard.hidden = false;
 		}
 
 		function renderHistory(items, incidentId = state.currentIncidentId) {
@@ -1631,7 +1975,6 @@
 				);
 			});
 
-			// Pinned first, preserving chronological order within groups
 			filtered.sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
 
 			if (!filtered.length) {
@@ -1705,7 +2048,7 @@
 				applyBtn.textContent = tr('applyMdt');
 				applyBtn.addEventListener('click', () => {
 					const parsed = Parser.parseUnifiedToSections(item.output, false);
-					renderSectionsOutput(parsed, { isStreaming: false });
+					renderSectionsOutput(parsed, { isStreaming: false, parseFailed: !Parser.hasAnySection(parsed) });
 					callbacks.onApplyToMdt?.(parsed);
 				});
 
@@ -1766,7 +2109,26 @@
 				el.stdInput.value = rawIn;
 				setReportMode('standard');
 			}
-			renderSectionsOutput(Parser.parseUnifiedToSections(rawOut, false), { isStreaming: false });
+			const parsed = Parser.parseUnifiedToSections(rawOut, false);
+			renderSectionsOutput(parsed, { isStreaming: false, parseFailed: !Parser.hasAnySection(parsed) });
+			updateStats();
+		}
+
+		function loadDraft(draft) {
+			if (!draft || typeof draft !== 'object') return;
+			// Do not overwrite if officer has already typed notes in the drawer
+			const cur = getRawInputs();
+			if (cur.combined) return;
+			if (draft.reportMode === '90') {
+				el.robMainInput.value = draft.robberyMain || '';
+				if (Array.isArray(draft.tacs) && draft.tacs.length) {
+					state.tacEntries = draft.tacs.map((t, i) => ({ num: t.num || (i + 1), text: t.text || '' }));
+				}
+				setReportMode('90');
+			} else if (draft.standardText) {
+				el.stdInput.value = draft.standardText;
+				setReportMode('standard');
+			}
 			updateStats();
 		}
 
@@ -1798,11 +2160,18 @@
 			});
 		})();
 
-		// Keyboard: Esc closes drawer
+		// B8: Esc only closes drawer in Overlay mode or when focus is inside the drawer
 		document.addEventListener('keydown', (e) => {
-			if (e.key === 'Escape' && state.isOpen) {
+			if (e.key !== 'Escape' || !state.isOpen) return;
+			const isOverlay = state.settings.drawerDocked === false;
+			const insideDrawer = typeof e.composedPath === 'function' && e.composedPath().includes(host);
+			if (isOverlay || insideDrawer) {
 				closeDrawer();
 			}
+		});
+
+		window.addEventListener('resize', () => {
+			if (state.isOpen) syncPagePush();
 		});
 
 		// Wire DOM events
@@ -1823,9 +2192,16 @@
 			const btn = e.target.closest('button[data-mode]');
 			if (!btn || state.isGenerating) return;
 			setReportMode(btn.dataset.mode);
+			emitDraftUpdate();
 		});
-		el.stdInput.addEventListener('input', updateStats);
-		el.robMainInput.addEventListener('input', updateStats);
+		el.stdInput.addEventListener('input', () => {
+			updateStats();
+			emitDraftUpdate();
+		});
+		el.robMainInput.addEventListener('input', () => {
+			updateStats();
+			emitDraftUpdate();
+		});
 		el.stdInput.addEventListener('keydown', e => {
 			if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
 				e.preventDefault();
@@ -1857,6 +2233,7 @@
 			state.tacEntries.push({ num: Math.min(99, maxN + 1), text: '' });
 			renderTacInputs();
 			updateStats();
+			emitDraftUpdate();
 		});
 		el.pullMdtBtn.addEventListener('click', () => callbacks.onPullFromMdt?.());
 		el.presetIdBtn.addEventListener('click', () => {
@@ -1869,6 +2246,7 @@
 			}
 			setInputCollapsed(false);
 			updateStats();
+			emitDraftUpdate();
 		});
 		el.presetEnBtn.addEventListener('click', () => {
 			if (state.reportMode === '90') {
@@ -1880,6 +2258,7 @@
 			}
 			setInputCollapsed(false);
 			updateStats();
+			emitDraftUpdate();
 		});
 		el.clearInBtn.addEventListener('click', () => {
 			if (state.reportMode === '90') {
@@ -1890,12 +2269,58 @@
 				el.stdInput.value = '';
 			}
 			updateStats();
+			emitDraftUpdate();
 		});
 		el.generateBtn.addEventListener('click', triggerGenerate);
-		el.applyMdtBtn.addEventListener('click', () => callbacks.onApplyToMdt?.(state.sections));
+		el.applyMdtBtn.addEventListener('click', () => {
+			syncEditedOutputsToState();
+			callbacks.onApplyToMdt?.(state.sections);
+		});
 		el.undoMdtBtn.addEventListener('click', () => callbacks.onUndoMdt?.());
 
+		// F2: Sync contenteditable edits back to state.sections preserving **bold**
+		function syncEditedOutputsToState() {
+			if (state.isStreaming) return;
+			const rsMd = Parser.htmlBoldToMd(el.outRs);
+			const pcMd = Parser.htmlBoldToMd(el.outPc);
+			const narMd = Parser.htmlBoldToMd(el.outNar);
+			state.sections.rs = rsMd;
+			state.sections.pc = pcMd;
+			state.sections.narrative = narMd;
+			renderedCache.rs = rsMd;
+			renderedCache.pc = pcMd;
+			renderedCache.narrative = narMd;
+			for (const [num, entry] of renderedCache.tacMap.entries()) {
+				const md = Parser.htmlBoldToMd(entry.box);
+				const cur = (state.sections.tacs || []).find(t => t.num === num);
+				if (cur) cur.text = md;
+				entry.text = md;
+			}
+		}
+
+		el.outRs.addEventListener('blur', syncEditedOutputsToState);
+		el.outPc.addEventListener('blur', syncEditedOutputsToState);
+		el.outNar.addEventListener('blur', syncEditedOutputsToState);
+
+		shadow.querySelectorAll('[data-refine-toggle]').forEach(btn => {
+			btn.addEventListener('click', () => {
+				const k = btn.dataset.refineToggle;
+				const bar = q(`[data-refine-bar="${k}"]`);
+				if (bar) bar.hidden = !bar.hidden;
+			});
+		});
+
+		el.copyRawBtn.addEventListener('click', () => {
+			if (state.sections.raw) {
+				navigator.clipboard?.writeText(state.sections.raw).catch(() => {});
+				const old = el.copyRawBtn.textContent;
+				el.copyRawBtn.textContent = tr('copied');
+				setTimeout(() => { el.copyRawBtn.textContent = old; }, 1200);
+			}
+		});
+
 		el.diffToggleBtn.addEventListener('click', () => {
+			syncEditedOutputsToState();
 			state.diffMode = !state.diffMode;
 			el.previewPane.hidden = state.diffMode;
 			el.diffPane.hidden = !state.diffMode;
@@ -1905,6 +2330,7 @@
 		});
 
 		el.copyAllBtn.addEventListener('click', () => {
+			syncEditedOutputsToState();
 			const plain = Parser.buildFullReportPlain(state.sections, false);
 			const html = Parser.buildFullReportHtml(state.sections);
 			if (!plain) return;
@@ -1924,6 +2350,7 @@
 		});
 
 		el.copyDiscordBtn.addEventListener('click', () => {
+			syncEditedOutputsToState();
 			const md = Parser.buildFullReportPlain(state.sections, true);
 			if (!md) return;
 			navigator.clipboard?.writeText(md).catch(() => {});
@@ -1934,12 +2361,13 @@
 
 		shadow.querySelectorAll('[data-copy-sec]').forEach(btn => {
 			btn.addEventListener('click', () => {
+				syncEditedOutputsToState();
 				const k = btn.dataset.copySec;
 				copySectionToClipboard(state.sections[k], btn);
 			});
 		});
 
-		// History events (debounced search + 2-step confirm clear)
+		// History events
 		el.histSearch.addEventListener('input', () => {
 			if (histSearchTimer) clearTimeout(histSearchTimer);
 			histSearchTimer = setTimeout(() => {
@@ -1970,7 +2398,7 @@
 			callbacks.onClearHistory?.();
 		});
 
-		// Settings & Stream-Safe Key Manager events
+		// Settings & Write-Only Key Manager events
 		el.uiLangSeg.addEventListener('click', (e) => {
 			const btn = e.target.closest('[data-uilang]');
 			if (!btn) return;
@@ -1983,21 +2411,22 @@
 			callbacks.onQuickSettingChange?.({ uiLang: nextLang });
 		});
 
-		el.setExecMode.addEventListener('change', syncSettingsVisibility);
-
-		const addKeysFromInput = () => {
-			const incoming = Client.normalizeKeyList(el.addKeyInput.value);
+		const submitKeysFromInput = (rawText) => {
+			const incoming = Client.normalizeKeyList(rawText);
 			if (!incoming.length) return;
-			state.draftKeys = Client.normalizeKeyList([...state.draftKeys, ...incoming]);
 			el.addKeyInput.value = '';
-			state.keyHealth.clear();
-			renderKeyManager();
+			callbacks.onAddKeys?.(incoming, (res) => {
+				if (res?.ok) {
+					el.settingsMsg.textContent = `+${res.addedCount || incoming.length} key saved.`;
+				}
+			});
 		};
-		el.addKeyBtn.addEventListener('click', addKeysFromInput);
+
+		el.addKeyBtn.addEventListener('click', () => submitKeysFromInput(el.addKeyInput.value));
 		el.addKeyInput.addEventListener('keydown', (e) => {
 			if (e.key === 'Enter') {
 				e.preventDefault();
-				addKeysFromInput();
+				submitKeysFromInput(el.addKeyInput.value);
 			}
 		});
 		el.addKeyInput.addEventListener('paste', (e) => {
@@ -2006,67 +2435,58 @@
 				const incoming = Client.normalizeKeyList(pasted);
 				if (incoming.length) {
 					e.preventDefault();
-					state.draftKeys = Client.normalizeKeyList([...state.draftKeys, ...incoming]);
-					state.keyHealth.clear();
-					renderKeyManager();
-					el.settingsMsg.textContent = `+${incoming.length} key added (click Save).`;
+					submitKeysFromInput(pasted);
 				}
 			}
 		});
-		el.toggleRevealBtn.addEventListener('click', () => {
-			state.revealKeys = !state.revealKeys;
-			el.toggleRevealBtn.textContent = state.revealKeys ? tr('hideKeys') : tr('revealKeys');
-			el.addKeyInput.type = state.revealKeys ? 'text' : 'password';
-			renderKeyManager();
+
+		// Track dirty state on Settings inputs (B3 + U3)
+		for (const inputEl of [
+			el.setAutoJoin, el.setStreamEdit, el.setAutoLeave, el.setStrictMin,
+			el.profRank, el.profName, el.profBadge, el.profCallsign, el.profDept
+		]) {
+			inputEl.addEventListener('input', () => setSettingsDirty(true));
+			inputEl.addEventListener('change', () => setSettingsDirty(true));
+		}
+
+		const gatherSettingsForm = () => ({
+			autoJoinEditor: el.setAutoJoin.checked,
+			streamEditToMdt: el.setStreamEdit.checked,
+			autoLeaveAfterApply: el.setAutoLeave.checked,
+			strictMinWords: el.setStrictMin.checked,
+			model: el.modelSelect.value,
+			lang: el.langSelect.value,
+			uiLang: state.settings.uiLang,
+			officerProfile: {
+				rank: el.profRank.value.trim(),
+				name: el.profName.value.trim(),
+				badge: el.profBadge.value.trim(),
+				callsign: el.profCallsign.value.trim(),
+				department: el.profDept.value.trim()
+			}
 		});
 
-		const gatherSettingsForm = () => {
-			// Also fold in any unsaved key sitting in the Add Key box
-			const pendingKeys = Client.normalizeKeyList(el.addKeyInput.value);
-			const allKeys = Client.normalizeKeyList([...state.draftKeys, ...pendingKeys]);
-			if (pendingKeys.length) {
-				state.draftKeys = allKeys;
-				el.addKeyInput.value = '';
-			}
-			return {
-				executionMode: el.setExecMode.value,
-				apiKeys: allKeys,
-				phpProxyUrl: el.setProxyUrl.value.trim(),
-				autoJoinEditor: el.setAutoJoin.checked,
-				streamEditToMdt: el.setStreamEdit.checked,
-				autoLeaveAfterApply: el.setAutoLeave.checked,
-				strictMinWords: el.setStrictMin.checked,
-				model: el.modelSelect.value,
-				lang: el.langSelect.value,
-				uiLang: state.settings.uiLang
-			};
-		};
-
 		el.saveSettingsBtn.addEventListener('click', () => {
+			// Also flush any key sitting in the Add Key box
+			if (el.addKeyInput.value.trim()) {
+				submitKeysFromInput(el.addKeyInput.value);
+			}
 			callbacks.onSaveSettings?.(gatherSettingsForm(), (msg) => {
+				setSettingsDirty(false);
 				el.settingsMsg.textContent = msg;
 			});
 		});
 
 		el.testAllKeysBtn.addEventListener('click', () => {
-			const form = gatherSettingsForm();
-			renderKeyManager();
 			el.settingsMsg.textContent = 'Testing keys...';
-			callbacks.onTestConnection?.({ ...form, executionMode: 'direct' }, true, (res) => {
+			callbacks.onTestKeys?.((res) => {
 				state.keyHealth.clear();
 				if (Array.isArray(res?.keyResults)) {
 					for (const kr of res.keyResults) {
-						state.keyHealth.set(kr.index, kr);
+						if (kr.id) state.keyHealth.set(kr.id, kr);
 					}
 				}
 				renderKeyManager();
-				el.settingsMsg.textContent = res?.message || (res?.ok ? 'Connected' : 'Failed');
-			});
-		});
-
-		el.testProxyBtn.addEventListener('click', () => {
-			el.settingsMsg.textContent = 'Testing PHP endpoint...';
-			callbacks.onTestConnection?.({ ...gatherSettingsForm(), executionMode: 'php-proxy' }, false, (res) => {
 				el.settingsMsg.textContent = res?.message || (res?.ok ? 'Connected' : 'Failed');
 			});
 		});
@@ -2084,6 +2504,7 @@
 				el.stdInput.value = txt;
 				setReportMode('standard');
 				updateStats();
+				emitDraftUpdate();
 			},
 			setCode90Inputs: (mainTxt, tacNotes) => {
 				el.robMainInput.value = mainTxt || '';
@@ -2092,6 +2513,14 @@
 				}
 				setReportMode('90');
 				updateStats();
+				emitDraftUpdate();
+			},
+			loadDraft,
+			setDraftSavedIndicator: () => {
+				el.draftBadge.textContent = `· ${tr('draftSaved')}`;
+				el.draftBadge.hidden = false;
+				if (draftBadgeTimer) clearTimeout(draftBadgeTimer);
+				draftBadgeTimer = setTimeout(() => { el.draftBadge.hidden = true; }, 2200);
 			},
 			setBaselineSections: (baseline) => {
 				state.baselineSections = baseline;
@@ -2100,6 +2529,13 @@
 			setStatus,
 			setGenerating,
 			renderSectionsOutput,
+			updateSingleSection,
+			getCurrentSections: () => {
+				syncEditedOutputsToState();
+				return state.sections;
+			},
+			setTruncatedWarning,
+			setFactAudit,
 			setActualCost: (txt) => { el.actualCost.textContent = txt || ''; },
 			setUndoVisible: (visible) => { el.undoMdtBtn.hidden = !visible; },
 			applySettingsToUi,

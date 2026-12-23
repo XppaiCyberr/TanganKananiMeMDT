@@ -760,3 +760,23 @@ test('undo snapshots are isolated per incident URL and streaming flush performs 
 	await MdtDom.undoLastMdtEdit();
 	assert.match(quillDocText, /Reasonable Suspicion:\n__\n\nProbable Cause:\n__/);
 });
+
+test('finish() and applySectionsToMdt reject empty parsed outputs instead of reporting false success (B1)', async () => {
+	const dom = installMinimalDom({ simulateQuillClipboardPaste: false });
+	dom.createEditor(TEMPLATE_HTML);
+	dom.installBridgeResponder(() => ({ ok: true, hasQuill: false }));
+
+	const MdtDom = require('../src/content/mdt-dom.js');
+	const emptySections = { rs: '', pc: '', narrative: '', tacs: [], raw: 'Sorry, cannot help.' };
+
+	await assert.rejects(
+		() => MdtDom.applySectionsToMdt(emptySections),
+		/tidak memiliki bagian laporan yang valid/
+	);
+
+	const session = MdtDom.createStreamApplySession({ throttleMs: 1 });
+	await session.prepare();
+	const res = await session.finish(emptySections);
+	assert.equal(res.ok, false);
+	assert.equal(res.reason, 'empty');
+});

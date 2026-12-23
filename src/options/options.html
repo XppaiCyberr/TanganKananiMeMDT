@@ -12,6 +12,7 @@
 		<span>Tangan Kanan XPP — Settings</span>
 	</div>
 	<div class="row">
+		<span class="pill" id="unsavedPill" hidden style="color:#e3b341;border-color:rgba(210,153,34,0.45);">unsaved</span>
 		<div class="seg" id="uiLangSeg" aria-label="Interface Language">
 			<button type="button" class="seg-btn on" data-uilang="id">ID</button>
 			<button type="button" class="seg-btn" data-uilang="en">EN</button>
@@ -23,7 +24,7 @@
 <main class="main">
 	<section class="card">
 		<div class="card-title">
-			<span>AI Provider &amp; Execution Mode</span>
+			<span id="execSectionTitle">AI Provider &amp; Execution Mode</span>
 			<span class="muted" id="activeKeyBadge">no keys</span>
 		</div>
 
@@ -62,7 +63,7 @@
 
 	<section class="card">
 		<div class="card-title">
-			<span>Stream-Safe API Key Manager</span>
+			<span id="keySectionTitle">Stream-Safe API Key Manager</span>
 			<div class="row">
 				<button type="button" class="btn btn-sm" id="toggleRevealBtn">Reveal</button>
 				<button type="button" class="btn btn-sm" id="rollKeyBtn">Rotate Key</button>
@@ -78,7 +79,7 @@
 		<div id="keyList" class="stack"></div>
 
 		<div class="row between">
-			<span class="hint">Keys are masked by default to stay safe on Twitch/YouTube/Discord screen-share.</span>
+			<span class="hint" id="keySectionHint">Keys are masked by default to stay safe on Twitch/YouTube/Discord screen-share. Reveal is only available on this trusted Options page.</span>
 			<div class="row">
 				<a class="link-inline" href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer">OpenRouter Keys ↗</a>
 				<a class="link-inline" href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Groq Keys ↗</a>
@@ -88,14 +89,28 @@
 
 	<section class="card">
 		<div class="card-title">
-			<span>iMe MDT Auto-Edit &amp; Panel Behavior</span>
+			<span id="profileSectionTitle">Officer Profile (Optional)</span>
 		</div>
-		<label class="check"><input type="checkbox" id="autoJoinChk"> <span>Auto-click "Join Editor" when MDT Description is Read-only</span></label>
-		<label class="check"><input type="checkbox" id="autoApplyChk"> <span>Auto-fill Reasonable Suspicion, Probable Cause &amp; Narrative right after generating</span></label>
-		<label class="check"><input type="checkbox" id="streamEditChk"> <span>Stream edits live into MDT while generating</span></label>
-		<label class="check"><input type="checkbox" id="drawerDockedChk"> <span>Open TK Panel in non-blocking Docked mode (MDT stays clickable behind panel)</span></label>
-		<label class="check"><input type="checkbox" id="autoLeaveChk"> <span>Auto-click "Leave" after writing to MDT (keep unchecked to review before leaving)</span></label>
-		<label class="check"><input type="checkbox" id="strictMinChk"> <span>Enforce strict 80-word minimum in Direct AI mode (always enforced by PHP backend)</span></label>
+		<div class="grid-2">
+			<input type="text" class="ctrl" id="profRank" placeholder="Rank (e.g. Deputy)">
+			<input type="text" class="ctrl" id="profName" placeholder="Name (e.g. Mat Anee)">
+			<input type="text" class="ctrl" id="profBadge" placeholder="Badge # (e.g. #4021)">
+			<input type="text" class="ctrl" id="profCallsign" placeholder="Callsign (e.g. 62-KING-002)">
+		</div>
+		<input type="text" class="ctrl" id="profDept" placeholder="Department (e.g. BCSO / Alta PD)">
+		<span class="hint" id="profileSectionHint">Automatically injected into AI prompts so you don't have to re-type your own identity in every report.</span>
+	</section>
+
+	<section class="card">
+		<div class="card-title">
+			<span id="behaviorSectionTitle">iMe MDT Auto-Edit &amp; Panel Behavior</span>
+		</div>
+		<label class="check"><input type="checkbox" id="autoJoinChk"> <span id="lblAutoJoin">Auto-click "Join Editor" when MDT Description is Read-only</span></label>
+		<label class="check"><input type="checkbox" id="autoApplyChk"> <span id="lblAutoApply">Auto-fill Reasonable Suspicion, Probable Cause &amp; Narrative right after generating</span></label>
+		<label class="check"><input type="checkbox" id="streamEditChk"> <span id="lblStreamEdit">Stream edits live into MDT while generating</span></label>
+		<label class="check"><input type="checkbox" id="drawerDockedChk"> <span id="lblDrawerDocked">Open TK Panel in non-blocking Docked mode (pushes MDT cleanly aside)</span></label>
+		<label class="check"><input type="checkbox" id="autoLeaveChk"> <span id="lblAutoLeave">Auto-click "Leave" after writing to MDT (keep unchecked to review before leaving)</span></label>
+		<label class="check"><input type="checkbox" id="strictMinChk"> <span id="lblStrictMin">Enforce strict 80-word minimum in Direct AI mode (always enforced by PHP backend)</span></label>
 	</section>
 
 	<section class="card">
@@ -106,7 +121,7 @@
 			<span class="kbd">Alt+Shift+A</span> 1-Click Auto-Complete on active MDT incident &nbsp;&middot;&nbsp;
 			<span class="kbd">Alt+Shift+K</span> Toggle TK Panel &nbsp;&middot;&nbsp;
 			<span class="kbd">Ctrl+Enter</span> Generate inside Panel &nbsp;&middot;&nbsp;
-			<span class="kbd">Esc</span> Close Panel<br>
+			<span class="kbd">Esc</span> Close Panel (when focused or overlay)<br>
 			Customize global shortcuts anytime at <code>chrome://extensions/shortcuts</code>.
 		</div>
 	</section>
@@ -118,6 +133,8 @@
 </main>
 
 <script src="../shared/constants.js"></script>
+<script src="../shared/ai-engine.js"></script>
+<script src="../shared/settings-policy.js"></script>
 <script src="../shared/storage-client.js"></script>
 <script src="options.js"></script>
 </body>

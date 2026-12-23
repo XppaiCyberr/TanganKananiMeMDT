@@ -5,6 +5,20 @@
 	const $ = id => document.getElementById(id);
 	let activeTabId = null;
 	let currentSettings = null;
+	let uiLang = 'id';
+
+	const tr = (key) => Client.t(uiLang, key);
+
+	function applyPopupTranslations() {
+		const activeTitle = document.querySelector('#activeTabTitle');
+		const quickTitle = document.querySelector('#quickControlsTitle');
+		if (activeTitle) activeTitle.textContent = tr('popupActiveTab');
+		if (quickTitle) quickTitle.textContent = tr('popupQuickControls');
+		$('openOptionsBtn').textContent = tr('popupFullOptions');
+		$('openDrawerSettingsBtn').textContent = tr('popupKeyManager');
+		$('quickAddKeyBtn').textContent = tr('popupSaveKey');
+		$('quickTestBtn').textContent = tr('popupTest');
+	}
 
 	function setStatus(text, kind = '') {
 		const pill = $('statusPill');
@@ -28,6 +42,9 @@
 
 	function renderProviderBox(s) {
 		currentSettings = s;
+		uiLang = s.uiLang === 'en' ? 'en' : 'id';
+		applyPopupTranslations();
+
 		$('modelSelect').value = s.model || 'auto';
 		$('langSelect').value = s.lang || 'auto';
 
@@ -59,13 +76,14 @@
 		$('provBadge').className = `tag ${prov === 'groq' ? 'groq' : 'or'}`;
 		$('maskedKeyText').textContent = Client.maskApiKey(activeKey);
 		$('keyCountText').textContent = keys.length > 1 ? `(${idx + 1}/${keys.length})` : '';
-		setStatus('ready', 'ok');
+		setStatus(tr('ready'), 'ok');
 	}
 
 	async function loadActiveTab() {
 		const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 		if (!tab || !tab.id || !tab.url || !tab.url.startsWith('https://mdt.imeroleplay.com/')) {
-			$('tabMeta').textContent = 'not on MDT';
+			$('tabMeta').textContent = tr('popupNotOnMdt');
+			$('tabHint').textContent = tr('popupOpenMdtHint');
 			$('autoCompleteBtn').disabled = true;
 			$('toggleDrawerBtn').disabled = true;
 			return;
@@ -74,8 +92,8 @@
 		activeTabId = tab.id;
 		const status = await sendTab(tab.id, { type: 'POPUP_GET_STATUS' });
 		if (!status) {
-			$('tabMeta').textContent = 'reload tab';
-			$('tabHint').textContent = 'Refresh tab MDT agar content script aktif.';
+			$('tabMeta').textContent = tr('popupReloadTab');
+			$('tabHint').textContent = tr('popupReloadHint');
 			return;
 		}
 
@@ -84,14 +102,12 @@
 			const label = [status.incidentId ? `#${status.incidentId}` : '', status.incidentTitle].filter(Boolean).join(' · ') || 'MDT Editor ready';
 			$('tabMeta').textContent = label;
 			$('autoCompleteBtn').disabled = false;
-			$('autoCompleteBtn').textContent = status.isBusy ? 'Stop Generating' : 'Auto-Complete MDT';
-			$('tabHint').textContent = status.isReadOnly
-				? 'Mode Read-only (ekstensi akan auto-join saat mengisi).'
-				: 'LIVE EDITOR aktif — siap auto-complete.';
+			$('autoCompleteBtn').textContent = status.isBusy ? tr('stop') : `${tr('inlineAutoComplete')} MDT`;
+			$('tabHint').textContent = status.isReadOnly ? tr('popupReadOnlyHint') : tr('popupLiveHint');
 		} else {
-			$('tabMeta').textContent = 'no editor';
+			$('tabMeta').textContent = tr('popupNoEditor');
 			$('autoCompleteBtn').disabled = true;
-			$('tabHint').textContent = 'Buka salah satu incident (contoh: /incident/19559) untuk menggunakan Auto-Complete.';
+			$('tabHint').textContent = tr('popupOpenIncidentHint');
 		}
 	}
 
@@ -121,12 +137,7 @@
 	$('quickAddKeyBtn').addEventListener('click', async () => {
 		const incoming = Client.normalizeKeyList($('quickKeyInput').value);
 		if (!incoming.length) return;
-		const existing = currentSettings?.apiKeys || [];
-		const merged = Client.normalizeKeyList([...existing, ...incoming]);
-		const res = await Client.sendBg({
-			type: 'SAVE_SETTINGS',
-			settings: { executionMode: 'direct', apiKeys: merged }
-		});
+		const res = await Client.sendBg({ type: 'ADD_KEYS', keys: incoming });
 		if (res?.ok && res.settings) {
 			$('quickKeyInput').value = '';
 			renderProviderBox(res.settings);
@@ -195,8 +206,8 @@
 		}
 	});
 
-	document.addEventListener('DOMContentLoaded', () => {
-		loadSettings();
-		loadActiveTab();
+	document.addEventListener('DOMContentLoaded', async () => {
+		await loadSettings();
+		await loadActiveTab();
 	});
 })();

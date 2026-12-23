@@ -2,13 +2,43 @@
 	'use strict';
 
 	const Client = globalThis.TKClient;
+	const Policy = globalThis.TKSettingsPolicy;
 	const $ = id => document.getElementById(id);
 
 	let draftKeys = [];
-	let keyIndex = 0;
+	let activeKeyId = '';
+	let storedSummariesById = new Map();
 	let uiLang = 'id';
 	let revealKeys = false;
-	const keyHealth = new Map();
+	let isDirty = false;
+	const keyHealth = new Map(); // fingerprint id -> test result
+
+	const tr = (key) => Client.t(uiLang, key);
+
+	function setDirty(flag) {
+		isDirty = Boolean(flag);
+		$('unsavedPill').hidden = !isDirty;
+		$('unsavedPill').textContent = tr('unsaved');
+	}
+
+	function applyTranslations() {
+		$('keySectionTitle').textContent = tr('keyManagerTitle');
+		$('toggleRevealBtn').textContent = revealKeys ? tr('hideKeys') : tr('revealKeys');
+		$('rollKeyBtn').textContent = tr('rotateKey');
+		$('testAllBtn').textContent = tr('testAllKeys');
+		$('addKeyInput').placeholder = tr('addKeyPlaceholder');
+		$('addKeyBtn').textContent = tr('addKeyBtn');
+		$('profileSectionTitle').textContent = tr('officerProfileTitle');
+		$('profileSectionHint').textContent = tr('officerProfileHint');
+		$('behaviorSectionTitle').textContent = tr('behaviorTitle');
+		$('lblAutoJoin').textContent = tr('optAutoJoin');
+		$('lblAutoApply').textContent = tr('autoFillChk');
+		$('lblStreamEdit').textContent = tr('optStreamEdit');
+		$('lblAutoLeave').textContent = tr('optAutoLeave');
+		$('lblStrictMin').textContent = tr('optStrictMin');
+		$('saveBtn').textContent = tr('saveSettings');
+		$('unsavedPill').textContent = tr('unsaved');
+	}
 
 	function setStatus(text, kind = '') {
 		const pill = $('statusPill');
@@ -20,13 +50,22 @@
 		$('proxyWrap').hidden = $('execMode').value !== 'php-proxy';
 	}
 
+	function resolveEffectiveActiveId() {
+		if (!draftKeys.length) return '';
+		if (activeKeyId && draftKeys.some(k => Policy.keyFingerprint(k) === activeKeyId)) {
+			return activeKeyId;
+		}
+		return Policy.keyFingerprint(draftKeys[0]);
+	}
+
 	function updateActiveBadge() {
 		const count = draftKeys.length;
 		if (!count) {
 			$('activeKeyBadge').textContent = 'no keys';
 			return;
 		}
-		const idx = ((keyIndex % count) + count) % count;
+		const effId = resolveEffectiveActiveId();
+		const idx = Math.max(0, draftKeys.findIndex(k => Policy.keyFingerprint(k) === effId));
 		const masked = Client.maskApiKey(draftKeys[idx]);
 		$('activeKeyBadge').textContent = `#${idx + 1}/${count} (${masked})`;
 	}
@@ -34,18 +73,20 @@
 	function renderKeyList() {
 		const list = $('keyList');
 		list.innerHTML = '';
+		activeKeyId = resolveEffectiveActiveId();
 		updateActiveBadge();
 
 		if (!draftKeys.length) {
-			list.innerHTML = '<div class="hint">No API keys configured yet. Paste an OpenRouter (<code>sk-or-...</code>) or Groq (<code>gsk_...</code>) key above.</div>';
+			list.innerHTML = `<div class="hint">${tr('noKeysYet')}</div>`;
 			return;
 		}
 
-		const activeIdx = ((keyIndex % draftKeys.length) + draftKeys.length) % draftKeys.length;
 		draftKeys.forEach((key, idx) => {
+			const id = Policy.keyFingerprint(key);
 			const prov = Client.detectKeyProvider(key);
-			const isActive = idx === activeIdx;
-			const health = keyHealth.get(idx);
+			const isActive = id === activeKeyId;
+			const health = keyHealth.get(id);
+			const summary = storedSummariesById.get(id);
 
 			const row = document.createElement('div');
 			row.className = `key-row ${isActive ? 'active' : ''}`.trim();
@@ -68,8 +109,15 @@
 			if (isActive) {
 				const actTag = document.createElement('span');
 				actTag.className = 'tag ok';
-				actTag.textContent = 'Active';
+				actTag.textContent = tr('keyActiveBadge');
 				left.appendChild(actTag);
+			}
+
+			if (summary && summary.cooldownMs > 0) {
+				const cdTag = document.createElement('span');
+				cdTag.className = `tag ${summary.cooldownReason === 'invalid' ? 'err' : 'groq'}`;
+				cdTag.textContent = `${summary.cooldownReason || 'cooldown'} ${Math.ceil(summary.cooldownMs / 1000)}s`;
+				left.appendChild(cdTag);
 			}
 
 			if (health) {
@@ -85,11 +133,17 @@
 				const setBtn = document.createElement('button');
 				setBtn.type = 'button';
 				setBtn.className = 'btn btn-sm';
-				setBtn.textContent = 'Set Active';
+				setBtn.textContent = tr('setActive');
+				// B4: Update draft activeKeyId safely by fingerprint; persists on Save (or immediate if clean)
 				setBtn.addEventListener('click', async () => {
-					keyIndex = idx;
+					activeKeyId = id;
 					renderKeyList();
-					await Client.sendBg({ type: 'SET_KEY_INDEX', keyIndex: idx });
+					if (!isDirty) {
+						const res = await Client.sendBg({ type: 'SET_ACTIVE_KEY', id });
+						if (res?.ok && res.settings) applyToForm(res.settings);
+					} else {
+						setDirty(true);
+					}
 				});
 				right.appendChild(setBtn);
 			}
@@ -98,11 +152,13 @@
 			rmBtn.type = 'button';
 			rmBtn.className = 'btn btn-sm btn-danger';
 			rmBtn.textContent = '×';
-			rmBtn.title = 'Remove key';
+			rmBtn.title = tr('remove');
 			rmBtn.addEventListener('click', () => {
 				draftKeys.splice(idx, 1);
-				keyHealth.clear();
-				if (keyIndex >= draftKeys.length) keyIndex = 0;
+				keyHealth.delete(id);
+				// B4: activeKeyId stays locked to the exact same key when removing another key
+				activeKeyId = resolveEffectiveActiveId();
+				setDirty(true);
 				renderKeyList();
 			});
 			right.appendChild(rmBtn);
@@ -119,6 +175,7 @@
 			draftKeys = Client.normalizeKeyList([...draftKeys, ...pending]);
 			$('addKeyInput').value = '';
 		}
+		activeKeyId = resolveEffectiveActiveId();
 		return {
 			executionMode: $('execMode').value,
 			model: $('modelSelect').value,
@@ -126,13 +183,20 @@
 			uiLang,
 			phpProxyUrl: $('phpProxyUrl').value.trim(),
 			apiKeys: draftKeys,
-			keyIndex,
+			activeKeyId,
 			autoJoinEditor: $('autoJoinChk').checked,
 			autoApplyOnGenerate: $('autoApplyChk').checked,
 			streamEditToMdt: $('streamEditChk').checked,
 			drawerDocked: $('drawerDockedChk').checked,
 			autoLeaveAfterApply: $('autoLeaveChk').checked,
-			strictMinWords: $('strictMinChk').checked
+			strictMinWords: $('strictMinChk').checked,
+			officerProfile: {
+				rank: $('profRank').value.trim(),
+				name: $('profName').value.trim(),
+				badge: $('profBadge').value.trim(),
+				callsign: $('profCallsign').value.trim(),
+				department: $('profDept').value.trim()
+			}
 		};
 	}
 
@@ -142,18 +206,27 @@
 		$('langSelect').value = s.lang || 'auto';
 		$('phpProxyUrl').value = s.phpProxyUrl || '';
 		draftKeys = [...(s.apiKeys || [])];
-		keyIndex = s.keyIndex || 0;
+		activeKeyId = s.activeKeyId || (draftKeys.length ? Policy.keyFingerprint(draftKeys[(s.keyIndex || 0) % draftKeys.length]) : '');
+		storedSummariesById = new Map((s.keys || []).map(k => [k.id, k]));
 		uiLang = s.uiLang === 'en' ? 'en' : 'id';
 		$('uiLangSeg').querySelectorAll('button').forEach(b => {
 			b.classList.toggle('on', b.dataset.uilang === uiLang);
 		});
+		const op = s.officerProfile || {};
+		$('profRank').value = op.rank || '';
+		$('profName').value = op.name || '';
+		$('profBadge').value = op.badge || '';
+		$('profCallsign').value = op.callsign || '';
+		$('profDept').value = op.department || '';
 		$('autoJoinChk').checked = s.autoJoinEditor !== false;
 		$('autoApplyChk').checked = s.autoApplyOnGenerate !== false;
 		$('streamEditChk').checked = s.streamEditToMdt !== false;
 		$('drawerDockedChk').checked = s.drawerDocked !== false;
 		$('autoLeaveChk').checked = Boolean(s.autoLeaveAfterApply);
 		$('strictMinChk').checked = Boolean(s.strictMinWords);
+		setDirty(false);
 		syncProxyVisibility();
+		applyTranslations();
 		renderKeyList();
 	}
 
@@ -161,8 +234,17 @@
 		const res = await Client.sendBg({ type: 'GET_SETTINGS' });
 		if (res?.ok && res.settings) {
 			applyToForm(res.settings);
-			setStatus('ready', 'ok');
+			setStatus(tr('ready'), 'ok');
 		}
+	}
+
+	for (const id of [
+		'execMode', 'modelSelect', 'langSelect', 'phpProxyUrl',
+		'profRank', 'profName', 'profBadge', 'profCallsign', 'profDept',
+		'autoJoinChk', 'autoApplyChk', 'streamEditChk', 'drawerDockedChk', 'autoLeaveChk', 'strictMinChk'
+	]) {
+		$(id).addEventListener('change', () => setDirty(true));
+		$(id).addEventListener('input', () => setDirty(true));
 	}
 
 	$('execMode').addEventListener('change', syncProxyVisibility);
@@ -174,6 +256,9 @@
 		$('uiLangSeg').querySelectorAll('button').forEach(b => {
 			b.classList.toggle('on', b.dataset.uilang === uiLang);
 		});
+		setDirty(true);
+		applyTranslations();
+		renderKeyList();
 	});
 
 	const addKeyFromInput = () => {
@@ -181,7 +266,7 @@
 		if (!incoming.length) return;
 		draftKeys = Client.normalizeKeyList([...draftKeys, ...incoming]);
 		$('addKeyInput').value = '';
-		keyHealth.clear();
+		setDirty(true);
 		renderKeyList();
 	};
 	$('addKeyBtn').addEventListener('click', addKeyFromInput);
@@ -198,7 +283,7 @@
 			if (incoming.length) {
 				e.preventDefault();
 				draftKeys = Client.normalizeKeyList([...draftKeys, ...incoming]);
-				keyHealth.clear();
+				setDirty(true);
 				renderKeyList();
 				$('saveMsg').textContent = `+${incoming.length} key added (click Save Settings).`;
 			}
@@ -207,17 +292,23 @@
 
 	$('toggleRevealBtn').addEventListener('click', () => {
 		revealKeys = !revealKeys;
-		$('toggleRevealBtn').textContent = revealKeys ? 'Mask' : 'Reveal';
+		$('toggleRevealBtn').textContent = revealKeys ? tr('hideKeys') : tr('revealKeys');
 		$('addKeyInput').type = revealKeys ? 'text' : 'password';
 		renderKeyList();
 	});
 
 	$('rollKeyBtn').addEventListener('click', async () => {
 		if (!draftKeys.length) return;
-		const res = await Client.sendBg({ type: 'ROLL_KEY' });
-		if (res?.ok && res.settings) {
-			applyToForm(res.settings);
+		const curIdx = Math.max(0, draftKeys.findIndex(k => Policy.keyFingerprint(k) === activeKeyId));
+		const nextIdx = (curIdx + 1) % draftKeys.length;
+		activeKeyId = Policy.keyFingerprint(draftKeys[nextIdx]);
+		renderKeyList();
+		if (!isDirty) {
+			const res = await Client.sendBg({ type: 'SET_ACTIVE_KEY', id: activeKeyId });
+			if (res?.ok && res.settings) applyToForm(res.settings);
 			$('saveMsg').textContent = 'Rotated active key.';
+		} else {
+			setDirty(true);
 		}
 	});
 
@@ -234,7 +325,7 @@
 		const res = await Client.sendBg({ type: 'SAVE_SETTINGS', settings: candidate });
 		if (res?.ok && res.settings) {
 			applyToForm(res.settings);
-			$('saveMsg').textContent = 'Settings saved.';
+			$('saveMsg').textContent = tr('settingsSaved');
 			setStatus('saved', 'ok');
 		} else {
 			$('saveMsg').textContent = res?.message || 'Save failed.';
@@ -254,7 +345,7 @@
 		keyHealth.clear();
 		if (Array.isArray(res?.keyResults)) {
 			for (const kr of res.keyResults) {
-				keyHealth.set(kr.index, kr);
+				if (kr.id) keyHealth.set(kr.id, kr);
 			}
 		}
 		renderKeyList();

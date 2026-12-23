@@ -42,7 +42,8 @@ CRITICAL RULES:
 6. Expand dates professionally (e.g., "19/10/2026" -> "October 19, 2026").
 7. Correct GTA V / Los Santos geography and department names (e.g., "del pierro" -> "Del Perro Freeway", "altapd" -> "Alta Police Department", "forum drive" -> "Forum Drive").
 8. Translate casual slang and shorthand into formal police terminology.
-9. Ensure pristine grammar, professional law enforcement vocabulary, and exact structural fidelity to standard MDT reports.`;
+9. Ensure pristine grammar, professional law enforcement vocabulary, and exact structural fidelity to standard MDT reports.
+10. Do NOT invent officers, locations, license plates, times, or facts not present in the notes or provided context.`;
 
 	const SYSTEM_PROMPT_ID = `Anda adalah Spesialis Dokumentasi MDT / CAD Penegak Hukum (Law Enforcement Documentation Specialist) elit untuk GTA RP (Departemen Kepolisian FiveM / GTA V seperti Alta PD, LSPD, BCSO, SASP).
 Tugas Anda adalah mengambil catatan kasar lapangan, log dispatch, atau ringkasan patroli petugas (dalam Bahasa Indonesia, bahasa gaul/slang RP, atau campuran), dan mengubahnya menjadi laporan insiden kepolisian resmi yang formal, sangat terstruktur, dan berkekuatan hukum dalam BAHASA INDONESIA.
@@ -78,7 +79,8 @@ ATURAN KRUSIAL:
 5. JANGAN menambahkan kata pengantar, salam, komentar percakapan, atau penutup apapun. Output LANGSUNG dimulai dari "Reasonable Suspicion:".
 6. Ubah tanggal secara profesional ke format Bahasa Indonesia (contoh: "19/10/2026" -> "**19 Oktober 2026**").
 7. Pertahankan geografi GTA V / Los Santos dan nama instansi (contoh: "del pierro" -> "Del Perro Freeway", "altapd" -> "Alta Police Department", "forum drive" -> "Forum Drive").
-8. Terjemahkan istilah slang atau singkatan kasar (seperti "disp", "suspek", "narkoboy", "kabur", "tabrakan", "mandek", "kejer") menjadi terminologi resmi kepolisian Indonesia.`;
+8. Terjemahkan istilah slang atau singkatan kasar (seperti "disp", "suspek", "narkoboy", "kabur", "tabrakan", "mandek", "kejer") menjadi terminologi resmi kepolisian Indonesia.
+9. JANGAN mengarang petugas, lokasi, plat nomor, waktu, atau fakta di luar catatan input atau konteks yang diberikan.`;
 
 	const FEW_SHOT_1_USER = `at 19/10/2026, iam deputy mat anee doing patrol around municipal area, until i got dispatch call of drug selling at forum drive, upon arrival im spotting 1 male with black hoodie entering vehicle with number plate SEP 8474, when asked to stop, suspect is evading and we are doing pursuit until he crashes after jumping at del pierro freeway an injured, after getting medical attention at alta hospital, suspect is escorted to altapd to be processed`;
 
@@ -102,7 +104,7 @@ Probable Cause:
 The suspect **refused to comply with lawful orders to stop**, resulting in **a vehicle pursuit** from **the Clinton Avenue area toward Power Street**. The pursuit continued **until the suspect surrendered**. Based on the initial dispatch report, the observed circumstances, and the suspect's refusal to stop, there were grounds for further investigation and arrest. **Deputy Mat Anee** assisted **Deputy Jack Pentachrome** during the incident.
 
 Narrative:
-While patrolling **the municipal area**, **Deputy Jack Pentachrome** received a dispatch call reporting **suspected narcotics sales** near **Gentry Lane, close to Clinton Avenue**. **Deputy Mat Anee** subsequently assisted him in responding to the call.
+Responding to a dispatch call reporting **suspected narcotics sales** near **Gentry Lane, close to Clinton Avenue**, **Deputy Jack Pentachrome** acted as first responder while **Deputy Mat Anee** subsequently assisted him in responding to the call.
 Upon arrival at the scene, they observed **a suspicious individual carrying suspected narcotics on his back** and riding **a red-and-white Sanchez motorcycle**. When the deputies ordered the suspect to stop, he **refused to comply with lawful orders and attempted to flee**.
 The deputies initiated **a vehicle pursuit** through **the Clinton Avenue area toward Power Street**. The pursuit continued until the suspect **eventually surrendered**. The suspect was then **taken into custody and transported to Alta Police Headquarters for further processing**.`;
 
@@ -128,7 +130,7 @@ Probable Cause:
 Pelaku **menolak mematuhi perintah resmi petugas untuk berhenti**, sehingga memicu **pengejaran kendaraan (vehicle pursuit)** dari **kawasan Clinton Avenue menuju ke arah Power Street**. Pengejaran berlangsung **hingga akhirnya pelaku menyerah tanpa perlawanan**. Berdasarkan laporan dispatch awal, bukti visual yang diamati, serta tindakan pelaku yang menolak berhenti, terdapat dasar hukum yang sah untuk melakukan penangkapan dan penahanan. **Deputy Mat Anee** bertindak membantu **Deputy Jack Pentachrome** selama seluruh rangkaian insiden berlangsung.
 
 Narrative:
-Saat melaksanakan patroli rutin di **area perkotaan (municipal area)**, **Deputy Jack Pentachrome** menerima panggilan dispatch mengenai **dugaan transaksi narkotika** di sekitar **Gentry Lane, dekat Clinton Avenue**. **Deputy Mat Anee** selanjutnya bergerak mendampingi dan memberikan bantuan personel di lokasi penugasan.
+Menindaklanjuti panggilan dispatch mengenai **dugaan transaksi narkotika** di sekitar **Gentry Lane, dekat Clinton Avenue**, **Deputy Jack Pentachrome** bertindak sebagai petugas penanggap pertama sementara **Deputy Mat Anee** selanjutnya bergerak mendampingi dan memberikan bantuan personel di lokasi penugasan.
 Setibanya di tempat kejadian, petugas mendapati **seorang individu mencurigakan membawa narkotika di punggungnya** dengan mengendarai **sepeda motor Sanchez berwarna merah-putih**. Ketika para deputy memberikan instruksi tegas agar kendaraan menepi, pelaku **menolak mematuhi perintah dan berusaha melarikan diri dari kepungan**.
 Petugas segera melancarkan **pengejaran kendaraan (vehicle pursuit)** melintasi **kawasan Clinton Avenue menuju Power Street**. Pengejaran terus berlanjut hingga pelaku **memutuskan untuk menyerahkan diri kepada aparat penegak hukum**. Pelaku kemudian **diamankan ke dalam tahanan dan dievakuasi menuju Alta Police Headquarters guna menjalani pemrosesan administrasi dan penyelidikan lebih lanjut**.`;
 
@@ -343,7 +345,41 @@ Tim **POV TAC-3** menangani pelaku dengan **kendaraan bernomor polisi BADAZZ** y
 		return parts.join('\n\n');
 	}
 
-	function buildChatMessages(input, preferredLang = 'auto', reportMode = 'standard', tacs = []) {
+	function formatContextBlock(context) {
+		if (!context || typeof context !== 'object') return '';
+		const blocks = [];
+
+		const op = context.officerProfile;
+		if (op && typeof op === 'object') {
+			const parts = [];
+			const identity = [op.rank, op.name].filter(Boolean).join(' ').trim();
+			if (identity) parts.push(`Reporting Officer: ${identity}`);
+			if (op.badge) parts.push(`Badge: ${op.badge}`);
+			if (op.callsign) parts.push(`Callsign: ${op.callsign}`);
+			if (op.department) parts.push(`Department: ${op.department}`);
+			if (parts.length) {
+				blocks.push(`[OFFICER PROFILE - use as reporting officer identity if not contradicted by notes]\n${parts.join(' | ')}`);
+			}
+		}
+
+		const meta = context.templateMeta;
+		if (meta && typeof meta === 'object') {
+			const metaLines = [];
+			if (meta.date) metaLines.push(`Date: ${meta.date}`);
+			if (meta.unitResponding) metaLines.push(`Unit Responding: ${meta.unitResponding}`);
+			if (meta.firstResponder) metaLines.push(`First Responder/IC: ${meta.firstResponder}`);
+			if (meta.mainPenalCode) metaLines.push(`Main Penal Code: ${meta.mainPenalCode}`);
+			if (meta.locationOccurred) metaLines.push(`Location Occurred: ${meta.locationOccurred}`);
+			if (meta.processedSuspect) metaLines.push(`Processed Suspect: ${meta.processedSuspect}`);
+			if (metaLines.length) {
+				blocks.push(`[MDT TEMPLATE CONTEXT - verified incident metadata]\n${metaLines.join('\n')}`);
+			}
+		}
+
+		return blocks.join('\n\n');
+	}
+
+	function buildChatMessages(input, preferredLang = 'auto', reportMode = 'standard', tacs = [], context = null) {
 		const rawInput = String(input || '');
 		const normalizedTacs = normalizeTacs(tacs);
 		const langSource = reportMode === '90'
@@ -352,9 +388,11 @@ Tim **POV TAC-3** menangani pelaku dengan **kendaraan bernomor polisi BADAZZ** y
 		const lang = preferredLang === 'auto' ? detectLanguage(langSource) : preferredLang;
 		const isId = lang === 'id';
 		const isRobbery = reportMode === '90';
+		const contextPrefix = formatContextBlock(context);
+		const withContext = (body) => contextPrefix ? `${contextPrefix}\n\n${body}` : body;
 
 		if (isRobbery) {
-			const formattedUserInput = formatRobberyInput(rawInput, normalizedTacs);
+			const formattedUserInput = withContext(formatRobberyInput(rawInput, normalizedTacs));
 			const tacHeaderList = normalizedTacs.map(t => `POV TAC-${t.num}:`);
 
 			if (isId) {
@@ -382,6 +420,8 @@ Tim **POV TAC-3** menangani pelaku dengan **kendaraan bernomor polisi BADAZZ** y
 			];
 		}
 
+		const finalUserContent = withContext(rawInput);
+
 		if (isId) {
 			return [
 				{ role: 'system', content: SYSTEM_PROMPT_ID },
@@ -389,7 +429,7 @@ Tim **POV TAC-3** menangani pelaku dengan **kendaraan bernomor polisi BADAZZ** y
 				{ role: 'assistant', content: FEW_SHOT_ID_1_ASSISTANT },
 				{ role: 'user', content: FEW_SHOT_ID_2_USER },
 				{ role: 'assistant', content: FEW_SHOT_ID_2_ASSISTANT },
-				{ role: 'user', content: rawInput }
+				{ role: 'user', content: finalUserContent }
 			];
 		}
 
@@ -399,7 +439,41 @@ Tim **POV TAC-3** menangani pelaku dengan **kendaraan bernomor polisi BADAZZ** y
 			{ role: 'assistant', content: FEW_SHOT_1_ASSISTANT },
 			{ role: 'user', content: FEW_SHOT_2_USER },
 			{ role: 'assistant', content: FEW_SHOT_2_ASSISTANT },
-			{ role: 'user', content: rawInput }
+			{ role: 'user', content: finalUserContent }
+		];
+	}
+
+	function buildRefineMessages({ sectionLabel, currentText, instruction, originalNotes, preferredLang = 'auto', context = null }) {
+		const lang = preferredLang === 'auto'
+			? detectLanguage(String(currentText || originalNotes || ''))
+			: preferredLang;
+		const isId = lang === 'id';
+		const contextPrefix = formatContextBlock(context);
+		const sys = isId
+			? `Anda adalah Spesialis Dokumentasi MDT / CAD Penegak Hukum GTA RP.
+Tugas Anda adalah merevisi HANYA SATU bagian laporan (${sectionLabel}) berdasarkan instruksi petugas dan catatan asli.
+ATURAN:
+1. Tulis dalam Bahasa Indonesia formal baku kepolisian.
+2. Gunakan cetak tebal markdown (**...**) HANYA pada fakta kunci 5W+1H (Siapa, Apa, Kapan, Di mana, Mengapa, Bagaimana).
+3. JANGAN mengarang fakta baru di luar catatan asli atau teks yang ada.
+4. Output HANYA isi paragraf revisi untuk bagian tersebut — TANPA judul header (${sectionLabel}), tanpa pengantar, tanpa komentar penutup.`
+			: `You are an elite Law Enforcement MDT / CAD Documentation Specialist for GTA RP.
+Your task is to revise ONLY ONE report section (${sectionLabel}) based on the officer's instruction and original notes.
+RULES:
+1. Write strictly in formal English law enforcement terminology.
+2. Use markdown bold (**...**) ONLY on 5W+1H key facts (Who, What, When, Where, Why, How).
+3. Do NOT invent officers, locations, plates, times, or facts not present in the original notes or existing draft.
+4. Output ONLY the revised paragraph body for this section — NO section header (${sectionLabel}), no preamble, no commentary.`;
+
+		const userParts = [];
+		if (contextPrefix) userParts.push(contextPrefix);
+		if (originalNotes) userParts.push(`[ORIGINAL NOTES]\n${String(originalNotes).trim()}`);
+		if (currentText) userParts.push(`[CURRENT ${sectionLabel}]\n${String(currentText).trim()}`);
+		userParts.push(`[REVISION INSTRUCTION]\n${String(instruction || 'Rewrite cleanly and accurately with 5W+1H bold formatting.').trim()}`);
+
+		return [
+			{ role: 'system', content: sys },
+			{ role: 'user', content: userParts.join('\n\n') }
 		];
 	}
 
@@ -426,7 +500,9 @@ Tim **POV TAC-3** menangani pelaku dengan **kendaraan bernomor polisi BADAZZ** y
 		detectLanguage,
 		normalizeTacs,
 		formatRobberyInput,
+		formatContextBlock,
 		buildChatMessages,
+		buildRefineMessages,
 		getPromptTokenOverhead
 	};
 });

@@ -10,6 +10,7 @@ test('manifest.json is valid MV3 and all referenced files exist', () => {
 	const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 
 	assert.equal(manifest.manifest_version, 3);
+	assert.equal(manifest.version, '1.1.0');
 	assert.ok(manifest.background?.service_worker);
 	assert.ok(fs.existsSync(path.join(ROOT, manifest.background.service_worker)));
 	assert.ok(fs.existsSync(path.join(ROOT, manifest.action.default_popup)));
@@ -17,6 +18,8 @@ test('manifest.json is valid MV3 and all referenced files exist', () => {
 	assert.ok(manifest.commands?.['auto-complete']);
 	assert.ok(manifest.commands?.['toggle-panel']);
 	assert.ok(fs.existsSync(path.join(ROOT, 'src/shared/ai-engine.js')));
+	assert.ok(fs.existsSync(path.join(ROOT, 'src/shared/settings-policy.js')));
+	assert.ok(fs.existsSync(path.join(ROOT, 'src/shared/fact-guard.js')));
 	assert.ok(fs.existsSync(path.join(ROOT, 'src/shared/storage-client.js')));
 
 	for (const iconRel of Object.values(manifest.icons)) {
@@ -45,4 +48,14 @@ test('source files contain no hardcoded local developer paths', () => {
 		const txt = fs.readFileSync(path.join(ROOT, rel), 'utf8');
 		assert.doesNotMatch(txt, /F:\\2026/i, `Found hardcoded local dev path in ${rel}`);
 	}
+});
+
+test('drawer uses closed Shadow DOM and content scripts never reference raw apiKeys (S1/S2)', () => {
+	const drawerSrc = fs.readFileSync(path.join(ROOT, 'src/content/drawer.js'), 'utf8');
+	assert.match(drawerSrc, /attachShadow\(\{\s*mode:\s*'closed'\s*\}\)/);
+	assert.doesNotMatch(drawerSrc, /attachShadow\(\{\s*mode:\s*'open'\s*\}\)/);
+	assert.doesNotMatch(drawerSrc, /\.apiKeys\b/);
+
+	const contentSrc = fs.readFileSync(path.join(ROOT, 'src/content/content.js'), 'utf8');
+	assert.doesNotMatch(contentSrc, /\.apiKeys\b/);
 });

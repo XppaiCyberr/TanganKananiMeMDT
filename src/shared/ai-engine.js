@@ -20,8 +20,12 @@
 	} = Constants;
 
 	const DEFAULT_COOLDOWN_MS = 60_000;
+	const INVALID_KEY_COOLDOWN_MS = 30 * 60_000; // 30m for 401/403
+	const NO_CREDIT_COOLDOWN_MS = 10 * 60_000;   // 10m for 402
+	const DEFAULT_HEADER_TIMEOUT_MS = 15_000;
 	const DEFAULT_TTFB_TIMEOUT_MS = 25_000;
-	const DEFAULT_TOTAL_TIMEOUT_MS = 120_000;
+	const DEFAULT_IDLE_TIMEOUT_MS = 30_000;
+	const DEFAULT_TOTAL_TIMEOUT_MS = 300_000;
 	const DEFAULT_HEARTBEAT_MS = 15_000;
 
 	function normalizeKeyList(raw) {
@@ -53,6 +57,23 @@
 		if (k.length <= 10) return '••••••';
 		const prefixLen = k.startsWith('sk-or-v1-') ? 9 : (k.startsWith('sk-or-') ? 6 : (k.startsWith('gsk_') ? 6 : 5));
 		return `${k.slice(0, prefixLen)}••••${k.slice(-4)}`;
+	}
+
+	function stripThinkBlocks(text) {
+		const raw = String(text || '');
+		// Remove closed <think>...</think> blocks, and any unclosed trailing <think>... block
+		return raw
+			.replace(/<think>[\s\S]*?<\/think>/gi, '')
+			.replace(/<think>[\s\S]*$/gi, '');
+	}
+
+	function computeMaxTokens(reportMode = 'standard', tacCount = 0) {
+		if (reportMode === 'refine') return 1536;
+		if (reportMode === '90') {
+			const n = Math.max(0, parseInt(tacCount, 10) || 0);
+			return Math.min(8192, Math.max(3072, 2048 + 700 * n));
+		}
+		return 3072;
 	}
 
 	function resolveProviderMode(requestedProvider, requestedModel) {
@@ -97,26 +118,42 @@
 	}
 
 	function createCooldownTracker(defaultMs = DEFAULT_COOLDOWN_MS) {
-		const map = new Map();
+		const map = new Map(); // key -> { until, reason }
 
-		function markCooldown(key, durationMs = defaultMs, now = Date.now()) {
+		function markCooldown(key, durationMs = defaultMs, reasonOrNow = 'rate-limited', maybeNow = undefined) {
 			if (!key) return;
-			map.set(key, now + Math.max(1000, Number(durationMs) || defaultMs));
+			// Backwards-compatible signature: markCooldown(key, durationMs, now) or (key, durationMs, reason, now)
+			let reason = 'rate-limited';
+			let now = Date.now();
+			if (typeof reasonOrNow === 'number') {
+				now = reasonOrNow;
+			} else {
+				reason = String(reasonOrNow || 'rate-limited');
+				if (typeof maybeNow === 'number') now = maybeNow;
+			}
+			map.set(key, {
+				until: now + Math.max(1000, Number(durationMs) || defaultMs),
+				reason
+			});
 		}
 
 		function clearCooldown(key) {
 			map.delete(key);
 		}
 
-		function getRemainingMs(key, now = Date.now()) {
-			const until = map.get(key);
-			if (!until) return 0;
-			const rem = until - now;
+		function getCooldownInfo(key, now = Date.now()) {
+			const entry = map.get(key);
+			if (!entry) return { remainingMs: 0, reason: '' };
+			const rem = entry.until - now;
 			if (rem <= 0) {
 				map.delete(key);
-				return 0;
+				return { remainingMs: 0, reason: '' };
 			}
-			return rem;
+			return { remainingMs: rem, reason: entry.reason || 'rate-limited' };
+		}
+
+		function getRemainingMs(key, now = Date.now()) {
+			return getCooldownInfo(key, now).remainingMs;
 		}
 
 		function isCoolingDown(key, now = Date.now()) {
@@ -125,26 +162,52 @@
 
 		function snapshot(now = Date.now()) {
 			const out = {};
-			for (const [k, until] of map.entries()) {
-				const rem = until - now;
-				if (rem > 0) out[k] = rem;
-				else map.delete(k);
+			for (const [k, entry] of map.entries()) {
+				const rem = entry.until - now;
+				if (rem > 0) {
+					out[k] = { remainingMs: rem, reason: entry.reason || 'rate-limited' };
+				} else {
+					map.delete(k);
+				}
 			}
 			return out;
+		}
+
+		function exportState(now = Date.now()) {
+			const out = {};
+			for (const [k, entry] of map.entries()) {
+				if (entry.until > now) {
+					out[k] = { until: entry.until, reason: entry.reason || 'rate-limited' };
+				}
+			}
+			return out;
+		}
+
+		function importState(saved, now = Date.now()) {
+			map.clear();
+			if (!saved || typeof saved !== 'object') return;
+			for (const [k, entry] of Object.entries(saved)) {
+				if (entry && typeof entry.until === 'number' && entry.until > now) {
+					map.set(k, { until: entry.until, reason: String(entry.reason || 'rate-limited') });
+				}
+			}
 		}
 
 		return {
 			markCooldown,
 			clearCooldown,
+			getCooldownInfo,
 			getRemainingMs,
 			isCoolingDown,
-			snapshot
+			snapshot,
+			exportState,
+			importState
 		};
 	}
 
 	/**
-	 * Build prioritized attempt queue. Keys currently in 429 cooldown are deprioritized
-	 * behind healthy keys of the same provider (and kept at the tail as last-resort fallback).
+	 * Build prioritized attempt queue. Keys currently in cooldown (429 / 401 / 402)
+	 * are deprioritized behind healthy keys and kept at the tail as last-resort fallback.
 	 */
 	function buildDirectAttemptQueue(mode, apiKeys, keyIndex, requestedModel, options = {}) {
 		const cooldowns = options.cooldowns || null;
@@ -245,7 +308,20 @@
 		return fallbackMs;
 	}
 
-	function processSseLine(line, state, onDelta) {
+	function classifyStatusCooldown(status, headers) {
+		if (status === 429) {
+			return { durationMs: parseRetryAfterMs(headers), reason: 'rate-limited' };
+		}
+		if (status === 401 || status === 403) {
+			return { durationMs: INVALID_KEY_COOLDOWN_MS, reason: 'invalid' };
+		}
+		if (status === 402) {
+			return { durationMs: NO_CREDIT_COOLDOWN_MS, reason: 'no-credit' };
+		}
+		return null;
+	}
+
+	function processSseLine(line, state, onDelta, onActivity) {
 		const trimmed = String(line || '').trim();
 		if (!trimmed || trimmed.startsWith(':') || trimmed === 'data: [DONE]') return;
 		if (!trimmed.startsWith('data:')) return;
@@ -265,11 +341,27 @@
 		if (json.usage) state.usage = json.usage;
 		else if (json.x_groq?.usage) state.usage = json.x_groq.usage;
 
-		const delta = json.choices?.[0]?.delta?.content || '';
+		const choice = json.choices?.[0];
+		if (choice?.finish_reason) {
+			state.finishReason = String(choice.finish_reason);
+		}
+
+		const reasoning = choice?.delta?.reasoning || choice?.delta?.reasoning_content || '';
+		if (reasoning) {
+			onActivity?.();
+		}
+
+		const delta = choice?.delta?.content || '';
 		if (delta) {
-			state.fullOutput += delta;
-			state.emittedChunks += 1;
-			onDelta(delta);
+			onActivity?.();
+			state.rawOutput += delta;
+			const nextClean = stripThinkBlocks(state.rawOutput);
+			if (nextClean.length > state.cleanOutput.length) {
+				const cleanDelta = nextClean.slice(state.cleanOutput.length);
+				state.cleanOutput = nextClean;
+				state.emittedChunks += 1;
+				onDelta(cleanDelta);
+			}
 		}
 	}
 
@@ -280,7 +372,9 @@
 		onEvent,
 		signal,
 		ttfbTimeoutMs = DEFAULT_TTFB_TIMEOUT_MS,
-		heartbeatMs = DEFAULT_HEARTBEAT_MS
+		idleTimeoutMs = DEFAULT_IDLE_TIMEOUT_MS,
+		heartbeatMs = DEFAULT_HEARTBEAT_MS,
+		onHeartbeat = null
 	}) {
 		if (!response.body) {
 			throw new Error('Streaming response body unavailable.');
@@ -290,10 +384,12 @@
 		const decoder = new TextDecoder('utf-8');
 		let buffer = '';
 		const state = {
-			fullOutput: '',
+			rawOutput: '',
+			cleanOutput: '',
 			usedModel: response.headers?.get?.('X-AI-Model') || defaultModel,
 			usedProvider: response.headers?.get?.('X-AI-Provider') || provider,
 			usage: null,
+			finishReason: null,
 			emittedChunks: 0
 		};
 
@@ -303,20 +399,32 @@
 
 		emit({ type: 'meta', provider: state.usedProvider, model: state.usedModel });
 
-		let receivedFirstChunk = false;
-		let ttfbTimedOut = false;
+		let receivedAnyActivity = false;
+		let timeoutCode = null;
 		let ttfbTimer = null;
+		let idleTimer = null;
 		let heartbeatTimer = null;
 
 		const clearTimers = () => {
 			if (ttfbTimer) { clearTimeout(ttfbTimer); ttfbTimer = null; }
+			if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
 			if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+		};
+
+		const resetIdleTimer = () => {
+			if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+			if (idleTimeoutMs > 0) {
+				idleTimer = setTimeout(() => {
+					timeoutCode = 'IDLE_TIMEOUT';
+					try { reader.cancel('Stream idle timeout'); } catch (_) {}
+				}, idleTimeoutMs);
+			}
 		};
 
 		if (ttfbTimeoutMs > 0) {
 			ttfbTimer = setTimeout(() => {
-				if (!receivedFirstChunk) {
-					ttfbTimedOut = true;
+				if (!receivedAnyActivity) {
+					timeoutCode = 'TTFB_TIMEOUT';
 					try { reader.cancel('TTFB timeout'); } catch (_) {}
 				}
 			}, ttfbTimeoutMs);
@@ -325,21 +433,35 @@
 		if (heartbeatMs > 0) {
 			heartbeatTimer = setInterval(() => {
 				emit({ type: 'ping' });
+				try { onHeartbeat?.(); } catch (_) {}
 			}, heartbeatMs);
 		}
 
-		const emitDelta = (delta) => {
-			if (!receivedFirstChunk) {
-				receivedFirstChunk = true;
+		const markActivity = () => {
+			if (!receivedAnyActivity) {
+				receivedAnyActivity = true;
 				if (ttfbTimer) { clearTimeout(ttfbTimer); ttfbTimer = null; }
 			}
-			// Delta-only IPC payload to avoid O(N^2) serialization
+			resetIdleTimer();
+		};
+
+		const emitDelta = (delta) => {
 			emit({
 				type: 'chunk',
 				delta,
 				model: state.usedModel,
 				provider: state.usedProvider
 			});
+		};
+
+		const makeTimeoutError = (code) => {
+			const msg = code === 'IDLE_TIMEOUT'
+				? `Provider ${state.usedProvider} stalled mid-stream (${Math.round(idleTimeoutMs / 1000)}s idle).`
+				: `Provider ${state.usedProvider} timed out waiting for first token.`;
+			const err = new Error(msg);
+			err.code = code;
+			err.emittedChunks = state.emittedChunks;
+			return err;
 		};
 
 		try {
@@ -351,10 +473,8 @@
 					throw err;
 				}
 				const { done, value } = await reader.read();
-				if (ttfbTimedOut) {
-					const err = new Error(`Provider ${state.usedProvider} timed out waiting for first token.`);
-					err.code = 'TTFB_TIMEOUT';
-					throw err;
+				if (timeoutCode) {
+					throw makeTimeoutError(timeoutCode);
 				}
 				if (done) break;
 
@@ -363,7 +483,7 @@
 				buffer = lines.pop() || '';
 
 				for (const line of lines) {
-					processSseLine(line, state, emitDelta);
+					processSseLine(line, state, emitDelta, markActivity);
 				}
 			}
 
@@ -371,15 +491,12 @@
 			buffer += decoder.decode();
 			if (buffer.trim()) {
 				for (const line of buffer.split('\n')) {
-					processSseLine(line, state, emitDelta);
+					processSseLine(line, state, emitDelta, markActivity);
 				}
 			}
 		} catch (err) {
-			if (ttfbTimedOut && err?.code !== 'TTFB_TIMEOUT') {
-				const timeoutErr = new Error(`Provider ${state.usedProvider} timed out waiting for first token.`);
-				timeoutErr.code = 'TTFB_TIMEOUT';
-				timeoutErr.emittedChunks = state.emittedChunks;
-				throw timeoutErr;
+			if (timeoutCode && err?.code !== timeoutCode) {
+				throw makeTimeoutError(timeoutCode);
 			}
 			if (err && typeof err === 'object') {
 				err.emittedChunks = state.emittedChunks;
@@ -390,7 +507,7 @@
 			try { reader.releaseLock(); } catch (_) {}
 		}
 
-		const finalOut = state.fullOutput.trim();
+		const finalOut = stripThinkBlocks(state.rawOutput).trim();
 		if (!finalOut) {
 			const err = new Error('Empty response received from AI provider.');
 			err.emittedChunks = state.emittedChunks;
@@ -401,11 +518,13 @@
 			fullOutput: finalOut,
 			model: state.usedModel,
 			provider: state.usedProvider,
-			usage: state.usage
+			usage: state.usage,
+			finishReason: state.finishReason,
+			truncated: state.finishReason === 'length'
 		};
 	}
 
-	function buildDirectRequestInit(attempt, messages, signal) {
+	function buildDirectRequestInit(attempt, messages, signal, options = {}) {
 		const headers = {
 			'Content-Type': 'application/json',
 			'Authorization': `Bearer ${attempt.apiKey}`
@@ -415,11 +534,12 @@
 			headers['HTTP-Referer'] = 'https://mdt.imeroleplay.com';
 		}
 
+		const maxTokens = Number(options.maxTokens) > 0 ? Number(options.maxTokens) : 3072;
 		const body = {
 			model: attempt.model,
 			messages,
 			temperature: 0.2,
-			max_tokens: 4096,
+			max_tokens: maxTokens,
 			stream: true
 		};
 		if (attempt.provider === 'groq') {
@@ -440,12 +560,17 @@
 		queue,
 		messages,
 		totalKeys,
+		maxTokens = 3072,
 		fetchImpl = fetch,
 		onEvent,
 		onRotateKey,
+		onCooldownChange,
+		onHeartbeat,
 		cooldowns,
 		signal,
+		headerTimeoutMs = DEFAULT_HEADER_TIMEOUT_MS,
 		ttfbTimeoutMs = DEFAULT_TTFB_TIMEOUT_MS,
+		idleTimeoutMs = DEFAULT_IDLE_TIMEOUT_MS,
 		totalTimeoutMs = DEFAULT_TOTAL_TIMEOUT_MS,
 		heartbeatMs = DEFAULT_HEARTBEAT_MS
 	}) {
@@ -463,23 +588,33 @@
 			const onParentAbort = () => attemptCtrl.abort();
 			signal?.addEventListener?.('abort', onParentAbort, { once: true });
 
-			let requestTimedOut = false;
-			const reqTimer = totalTimeoutMs > 0
+			let headerTimedOut = false;
+			let totalTimedOut = false;
+			const headerTimer = headerTimeoutMs > 0
 				? setTimeout(() => {
-					requestTimedOut = true;
+					headerTimedOut = true;
+					attemptCtrl.abort();
+				}, headerTimeoutMs)
+				: null;
+			const totalTimer = totalTimeoutMs > 0
+				? setTimeout(() => {
+					totalTimedOut = true;
 					attemptCtrl.abort();
 				}, totalTimeoutMs)
 				: null;
 
 			try {
-				const init = buildDirectRequestInit(attempt, messages, attemptCtrl.signal);
+				const init = buildDirectRequestInit(attempt, messages, attemptCtrl.signal, { maxTokens });
 				const response = await fetchImpl(attempt.endpoint, init);
+				if (headerTimer) clearTimeout(headerTimer);
 
 				if (!response.ok) {
 					const errText = await response.text().catch(() => '');
 					const msg = extractErrorMessage(errText, response.status);
-					if (response.status === 429 && cooldowns) {
-						cooldowns.markCooldown(attempt.apiKey, parseRetryAfterMs(response.headers));
+					const cd = classifyStatusCooldown(response.status, response.headers);
+					if (cd && cooldowns) {
+						cooldowns.markCooldown(attempt.apiKey, cd.durationMs, cd.reason);
+						await onCooldownChange?.();
 					}
 					lastError = new Error(`[${attempt.provider}] HTTP ${response.status}: ${msg}`);
 					const retryable = [401, 402, 403, 408, 429, 500, 502, 503, 504].includes(response.status);
@@ -500,7 +635,10 @@
 					throw lastError;
 				}
 
-				cooldowns?.clearCooldown(attempt.apiKey);
+				if (cooldowns?.isCoolingDown(attempt.apiKey)) {
+					cooldowns.clearCooldown(attempt.apiKey);
+					await onCooldownChange?.();
+				}
 
 				const result = await consumeSseResponse({
 					response,
@@ -509,7 +647,9 @@
 					onEvent,
 					signal: attemptCtrl.signal,
 					ttfbTimeoutMs,
-					heartbeatMs
+					idleTimeoutMs,
+					heartbeatMs,
+					onHeartbeat
 				});
 
 				if (totalKeys > 1) {
@@ -517,14 +657,20 @@
 				}
 				return result;
 			} catch (err) {
+				if (headerTimer) clearTimeout(headerTimer);
 				if (signal?.aborted) {
 					const abortErr = new Error('Generation aborted.');
 					abortErr.name = 'AbortError';
 					throw abortErr;
 				}
-				const effectiveErr = requestTimedOut
-					? new Error(`[${attempt.provider}] Request timed out after ${Math.round(totalTimeoutMs / 1000)}s.`)
-					: err;
+				let effectiveErr = err;
+				if (headerTimedOut) {
+					effectiveErr = new Error(`[${attempt.provider}] No response headers after ${Math.round(headerTimeoutMs / 1000)}s.`);
+					effectiveErr.code = 'HEADER_TIMEOUT';
+				} else if (totalTimedOut) {
+					effectiveErr = new Error(`[${attempt.provider}] Request exceeded total cap of ${Math.round(totalTimeoutMs / 1000)}s.`);
+					effectiveErr.code = 'TOTAL_TIMEOUT';
+				}
 				lastError = effectiveErr;
 
 				if (i < queue.length - 1) {
@@ -550,7 +696,8 @@
 				}
 				throw effectiveErr;
 			} finally {
-				if (reqTimer) clearTimeout(reqTimer);
+				if (headerTimer) clearTimeout(headerTimer);
+				if (totalTimer) clearTimeout(totalTimer);
 				signal?.removeEventListener?.('abort', onParentAbort);
 			}
 		}
@@ -561,7 +708,9 @@
 	async function testSingleApiKey(key, fetchImpl = fetch, cooldowns = null) {
 		const provider = detectKeyProvider(key);
 		const masked = maskApiKey(key);
-		const cooldownMs = cooldowns ? cooldowns.getRemainingMs(key) : 0;
+		const cdInfo = cooldowns ? cooldowns.getCooldownInfo(key) : { remainingMs: 0, reason: '' };
+		const cooldownMs = cdInfo.remainingMs;
+		const cooldownReason = cdInfo.reason;
 
 		if (provider === 'groq') {
 			try {
@@ -575,6 +724,7 @@
 						masked,
 						ok: false,
 						cooldownMs,
+						cooldownReason,
 						message: `HTTP ${res.status}: ${extractErrorMessage(txt, res.status)}`
 					};
 				}
@@ -583,10 +733,11 @@
 					masked,
 					ok: true,
 					cooldownMs,
-					message: cooldownMs > 0 ? `Valid (cooldown ${Math.ceil(cooldownMs / 1000)}s)` : 'Valid'
+					cooldownReason,
+					message: cooldownMs > 0 ? `Valid (${cooldownReason} ${Math.ceil(cooldownMs / 1000)}s)` : 'Valid'
 				};
 			} catch (err) {
-				return { provider: 'groq', masked, ok: false, cooldownMs, message: err?.message || 'Network error' };
+				return { provider: 'groq', masked, ok: false, cooldownMs, cooldownReason, message: err?.message || 'Network error' };
 			}
 		}
 
@@ -601,6 +752,7 @@
 					masked,
 					ok: false,
 					cooldownMs,
+					cooldownReason,
 					message: `HTTP ${res.status}: ${extractErrorMessage(txt, res.status)}`
 				};
 			}
@@ -616,7 +768,7 @@
 				detail += ` · $${usage.toFixed(3)} used`;
 			}
 			if (cooldownMs > 0) {
-				detail += ` · cooldown ${Math.ceil(cooldownMs / 1000)}s`;
+				detail += ` · ${cooldownReason} ${Math.ceil(cooldownMs / 1000)}s`;
 			}
 			return {
 				provider: 'openrouter',
@@ -626,21 +778,28 @@
 				limitRemaining: limitRem,
 				usage,
 				cooldownMs,
+				cooldownReason,
 				message: detail
 			};
 		} catch (err) {
-			return { provider: 'openrouter', masked, ok: false, cooldownMs, message: err?.message || 'Network error' };
+			return { provider: 'openrouter', masked, ok: false, cooldownMs, cooldownReason, message: err?.message || 'Network error' };
 		}
 	}
 
 	return {
 		DEFAULT_COOLDOWN_MS,
+		INVALID_KEY_COOLDOWN_MS,
+		NO_CREDIT_COOLDOWN_MS,
+		DEFAULT_HEADER_TIMEOUT_MS,
 		DEFAULT_TTFB_TIMEOUT_MS,
+		DEFAULT_IDLE_TIMEOUT_MS,
 		DEFAULT_TOTAL_TIMEOUT_MS,
 		DEFAULT_HEARTBEAT_MS,
 		normalizeKeyList,
 		detectKeyProvider,
 		maskApiKey,
+		stripThinkBlocks,
+		computeMaxTokens,
 		resolveProviderMode,
 		parseSelectedModel,
 		rotateArray,
@@ -648,6 +807,7 @@
 		buildDirectAttemptQueue,
 		extractErrorMessage,
 		parseRetryAfterMs,
+		classifyStatusCooldown,
 		consumeSseResponse,
 		buildDirectRequestInit,
 		executeDirectQueue,

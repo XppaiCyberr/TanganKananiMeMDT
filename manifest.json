@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tangan Kanan XPP — MDT Auto-Editor",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Auto-complete Reasonable Suspicion, Probable Cause, and 5W+1H Narrative directly inside iMe MDT.",
   "icons": {
     "16": "assets/icons/icon16.png",
@@ -61,6 +61,7 @@
         "src/shared/constants.js",
         "src/shared/storage-client.js",
         "src/shared/report-parser.js",
+        "src/shared/fact-guard.js",
         "src/content/mdt-dom.js",
         "src/content/drawer.js",
         "src/content/content.js"

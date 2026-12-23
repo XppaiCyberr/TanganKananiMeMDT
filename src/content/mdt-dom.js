@@ -262,6 +262,7 @@
 			found: true,
 			...extracted,
 			existingSections: Parser.extractExistingSections(state.text),
+			templateMeta: Parser.extractTemplateMeta(state.text),
 			incidentId: state.incidentId,
 			incidentTitle: state.incidentTitle,
 			incidentUrl: state.incidentUrl,
@@ -802,6 +803,9 @@
 	}
 
 	async function applySectionsToMdt(sections, options = {}) {
+		if (!Parser.hasAnySection(sections)) {
+			throw new Error('Output AI tidak memiliki bagian laporan yang valid untuk diisi ke MDT.');
+		}
 		const autoJoin = options.autoJoinEditor !== false;
 		const autoLeave = Boolean(options.autoLeaveAfterApply);
 
@@ -998,6 +1002,16 @@
 				} catch (_) {}
 			}
 			await flushPromise;
+
+			// B1: Never report success when parsed output has zero valid report sections
+			if (!Parser.hasAnySection(finalSections)) {
+				return {
+					ok: false,
+					reason: 'empty',
+					canUndo: hasUndoSnapshot(target?.incidentUrl),
+					incidentId: target?.incidentId || ''
+				};
+			}
 
 			if (prepareError || !target) {
 				// Fallback to full apply (throws actionable error if read-only / missing editor)
