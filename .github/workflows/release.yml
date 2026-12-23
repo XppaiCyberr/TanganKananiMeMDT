@@ -1,0 +1,36 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax check
+        run: pnpm check
+      - name: Run unit tests
+        run: pnpm test
+      - name: Package extension zip
+        run: pnpm pack:ext
+      - name: Extract release notes
+        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" dist/release-notes.md
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip \
+            --title "Tangan Kanan XPP $GITHUB_REF_NAME" \
+            --notes-file dist/release-notes.md
