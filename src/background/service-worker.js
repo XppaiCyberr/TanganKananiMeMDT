@@ -43,6 +43,15 @@ const STORAGE_KEY_STATE_KEY = 'tk_ext_key_state';
 const STORAGE_HISTORY_KEY = 'tk_ext_history';
 const STORAGE_DRAFTS_KEY = 'tk_ext_drafts';
 const SESSION_COOLDOWNS_KEY = 'tk_cooldowns';
+const SESSION_SIDEPANEL_INTENT_KEY = 'tk_sidepanel_intent';
+
+function configureSidePanelBehavior() {
+	try {
+		chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: true }).catch(() => {});
+	} catch (_) {}
+}
+configureSidePanelBehavior();
+chrome.runtime.onInstalled?.addListener?.(configureSidePanelBehavior);
 
 const PROMPT_OVERHEAD = getPromptTokenOverhead();
 const keyCooldowns = createCooldownTracker();
@@ -720,6 +729,41 @@ function formatSettingsResponse(settings, keyState, isPrivileged) {
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 	if (!msg || typeof msg !== 'object') return false;
 
+	// Must invoke chrome.sidePanel.open() SYNCHRONOUSLY before any await to preserve user gesture!
+	if (msg.type === 'OPEN_SIDE_PANEL') {
+		const target = sender.tab?.windowId
+			? { windowId: sender.tab.windowId }
+			: (sender.tab?.id ? { tabId: sender.tab.id } : null);
+		const intent = {
+			tab: msg.tab || 'editor',
+			sync: msg.sync || null,
+			ts: Date.now()
+		};
+
+		let openPromise = Promise.resolve();
+		if (target && chrome.sidePanel?.open) {
+			try {
+				openPromise = chrome.sidePanel.open(target);
+			} catch (err) {
+				openPromise = Promise.reject(err);
+			}
+		}
+
+		(async () => {
+			try {
+				if (chrome.storage?.session?.set) {
+					await chrome.storage.session.set({ [SESSION_SIDEPANEL_INTENT_KEY]: intent });
+				}
+				await openPromise;
+				chrome.runtime.sendMessage({ type: 'SIDEPANEL_INTENT', intent }).catch(() => {});
+				sendResponse({ ok: true });
+			} catch (err) {
+				sendResponse({ ok: false, message: err?.message || String(err) });
+			}
+		})();
+		return true;
+	}
+
 	const isPrivileged = Policy.isPrivilegedSender(sender, chrome.runtime.id);
 
 	(async () => {
@@ -824,6 +868,28 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 					sendResponse({ ok: true });
 					break;
 				}
+				case 'CONSUME_SIDEPANEL_INTENT': {
+					if (!isPrivileged) {
+						sendResponse({ ok: false, message: 'Forbidden' });
+						break;
+					}
+					let intent = null;
+					if (chrome.storage?.session?.get) {
+						const data = await chrome.storage.session.get(SESSION_SIDEPANEL_INTENT_KEY);
+						intent = data?.[SESSION_SIDEPANEL_INTENT_KEY] || null;
+						await chrome.storage.session.remove(SESSION_SIDEPANEL_INTENT_KEY).catch(() => {});
+					}
+					sendResponse({ ok: true, intent });
+					break;
+				}
+				case 'SYNC_SIDEPANEL_STATE': {
+					const payload = msg.sync || null;
+					if (payload) {
+						chrome.runtime.sendMessage({ type: 'SIDEPANEL_SYNC', sync: payload }).catch(() => {});
+					}
+					sendResponse({ ok: true });
+					break;
+				}
 				case 'OPEN_OPTIONS': {
 					await chrome.runtime.openOptionsPage();
 					sendResponse({ ok: true });
@@ -841,15 +907,27 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 });
 
 if (chrome.commands?.onCommand) {
-	chrome.commands.onCommand.addListener(async (command) => {
-		try {
-			const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-			if (!tab?.id || !tab.url || !tab.url.startsWith('https://mdt.imeroleplay.com/')) return;
-			if (command === 'auto-complete') {
-				chrome.tabs.sendMessage(tab.id, { type: 'POPUP_AUTO_COMPLETE' }).catch(() => {});
-			} else if (command === 'toggle-panel') {
-				chrome.tabs.sendMessage(tab.id, { type: 'POPUP_TOGGLE_DRAWER' }).catch(() => {});
+	chrome.commands.onCommand.addListener((command, tab) => {
+		if (command === 'toggle-panel') {
+			// Call synchronously using the tab argument to preserve user gesture for sidePanel.open
+			const target = tab?.windowId
+				? { windowId: tab.windowId }
+				: (tab?.id ? { tabId: tab.id } : null);
+			if (target && chrome.sidePanel?.open) {
+				chrome.sidePanel.open(target).catch(() => {});
 			}
-		} catch (_) {}
+			return;
+		}
+		if (command === 'auto-complete') {
+			if (tab?.id && tab.url?.startsWith('https://mdt.imeroleplay.com/')) {
+				chrome.tabs.sendMessage(tab.id, { type: 'POPUP_AUTO_COMPLETE' }).catch(() => {});
+				return;
+			}
+			chrome.tabs.query({ active: true, currentWindow: true }).then(([active]) => {
+				if (active?.id && active.url?.startsWith('https://mdt.imeroleplay.com/')) {
+					chrome.tabs.sendMessage(active.id, { type: 'POPUP_AUTO_COMPLETE' }).catch(() => {});
+				}
+			}).catch(() => {});
+		}
 	});
 }

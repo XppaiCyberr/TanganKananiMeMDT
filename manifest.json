@@ -11,7 +11,8 @@
   },
   "permissions": [
     "storage",
-    "activeTab"
+    "activeTab",
+    "sidePanel"
   ],
   "host_permissions": [
     "https://mdt.imeroleplay.com/*",
@@ -27,9 +28,11 @@
   "background": {
     "service_worker": "src/background/service-worker.js"
   },
+  "side_panel": {
+    "default_path": "src/sidepanel/sidepanel.html"
+  },
   "action": {
-    "default_title": "Tangan Kanan XPP — MDT Auto-Editor",
-    "default_popup": "src/popup/popup.html",
+    "default_title": "Open Tangan Kanan XPP Sidebar",
     "default_icon": {
       "16": "assets/icons/icon16.png",
       "32": "assets/icons/icon32.png",
@@ -49,7 +52,7 @@
       "suggested_key": {
         "default": "Alt+Shift+K"
       },
-      "description": "Toggle Tangan Kanan XPP Side Panel"
+      "description": "Open Tangan Kanan XPP Sidebar"
     }
   },
   "content_scripts": [
@@ -63,7 +66,7 @@
         "src/shared/report-parser.js",
         "src/shared/fact-guard.js",
         "src/content/mdt-dom.js",
-        "src/content/drawer.js",
+        "src/content/toast.js",
         "src/content/content.js"
       ],
       "css": [

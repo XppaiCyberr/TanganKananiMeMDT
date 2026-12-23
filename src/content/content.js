@@ -9,10 +9,11 @@
 	const Parser = globalThis.TKReportParser;
 	const FactGuard = globalThis.TKFactGuard;
 	const MdtDom = globalThis.TKMdtDom;
-	const DrawerUI = globalThis.TKDrawerUI;
+	const ToastUI = globalThis.TKToastUI;
 
 	let activePort = null;
 	let activeStreamSession = null;
+	let panelStreamSession = null;
 	let currentSettings = {
 		...Constants.DEFAULT_SETTINGS,
 		hasApiKeys: false,
@@ -20,29 +21,43 @@
 		keyCount: 0,
 		keys: []
 	};
-	let promptOverhead = null;
 	let cachedHistory = [];
 	let isBusy = false;
 	let inlineBarRef = null;
-	let drawer = null;
+	let toast = null;
 	let lastObservedUrl = '';
 	let lastWatchedEditorEl = null;
 	let lastGenerateParams = null;
+	let lastSyncSnapshot = null;
 	const boundEditors = new WeakSet();
 	let badgeTimer = null;
 	let scanTimer = null;
-	let draftSaveTimer = null;
 
 	const tr = (key) => Client.t(currentSettings.uiLang, key);
 
-	function getCurrentIncidentKey() {
-		const ctx = MdtDom.findActiveDescriptionCard();
-		if (ctx?.incidentId) return `incident_${ctx.incidentId}`;
-		return String(window.location.pathname || '/').replace(/\/+$/, '') || '/';
+	function openSidePanel(tab = 'editor', sync = lastSyncSnapshot) {
+		if (!Client.isExtensionAlive()) {
+			showInvalidatedToast();
+			return;
+		}
+		// Fire synchronously inside user gesture without awaiting anything first
+		try {
+			chrome.runtime.sendMessage({ type: 'OPEN_SIDE_PANEL', tab, sync }, () => {
+				void chrome.runtime.lastError;
+			});
+		} catch (_) {
+			showInvalidatedToast();
+		}
+	}
+
+	function broadcastSidePanelSync(sync) {
+		lastSyncSnapshot = sync;
+		if (!Client.isExtensionAlive()) return;
+		Client.sendBg({ type: 'SYNC_SIDEPANEL_STATE', sync }).catch(() => {});
 	}
 
 	function showInvalidatedToast() {
-		drawer?.showToast(
+		toast?.showToast(
 			tr('toastExtInvalidated'),
 			'err',
 			[{ label: tr('toastRefreshTab'), primary: true, onClick: () => window.location.reload() }],
@@ -177,7 +192,7 @@
 		}, delayMs);
 	}
 
-	async function refreshSettings({ fromStorageEvent = false } = {}) {
+	async function refreshSettings() {
 		if (!Client.isExtensionAlive()) return;
 		const res = await Client.sendBg({ type: 'GET_SETTINGS' });
 		if (res?.invalidated) {
@@ -186,8 +201,6 @@
 		}
 		if (res?.ok && res.settings) {
 			currentSettings = res.settings;
-			if (res.promptOverhead) promptOverhead = res.promptOverhead;
-			drawer?.applySettingsToUi(currentSettings, promptOverhead, { fromStorageEvent });
 			refreshInlineBarContext();
 		}
 	}
@@ -197,32 +210,7 @@
 		const res = await Client.sendBg({ type: 'GET_HISTORY' });
 		if (res?.ok && Array.isArray(res.history)) {
 			cachedHistory = res.history;
-			const ctx = MdtDom.findActiveDescriptionCard();
-			drawer?.renderHistory(res.history, ctx?.incidentId || '');
 		}
-	}
-
-	async function loadDraftForCurrentIncident() {
-		if (!Client.isExtensionAlive()) return null;
-		const key = getCurrentIncidentKey();
-		const res = await Client.sendBg({ type: 'GET_DRAFT', incidentKey: key });
-		if (res?.ok && res.draft) {
-			drawer?.loadDraft(res.draft);
-			return res.draft;
-		}
-		return null;
-	}
-
-	function scheduleSaveDraft(draft) {
-		if (!Client.isExtensionAlive()) return;
-		if (draftSaveTimer) clearTimeout(draftSaveTimer);
-		const key = getCurrentIncidentKey();
-		draftSaveTimer = setTimeout(() => {
-			draftSaveTimer = null;
-			Client.sendBg({ type: 'SAVE_DRAFT', incidentKey: key, draft }).then((res) => {
-				if (res?.ok) drawer?.setDraftSavedIndicator();
-			});
-		}, 500);
 	}
 
 	function deriveStreamStage(partial) {
@@ -241,21 +229,19 @@
 		const md = Parser.buildFullReportPlain(sections, true);
 		if (!md) return;
 		await navigator.clipboard?.writeText(md).catch(() => {});
-		drawer.showToast(tr('copied'), 'ok', [], 2000);
+		toast.showToast(tr('copied'), 'ok', [], 2000);
 	}
 
 	async function applySectionsWithFeedback(sections, { showSuccessToast = true, streamSession = null, usageSummary = '', truncated = false } = {}) {
 		if (!Parser.hasAnySection(sections)) {
 			if (streamSession) await streamSession.abort().catch(() => {});
-			drawer.setUndoVisible(MdtDom.hasUndoSnapshot());
 			setInlineBusy(false);
-			drawer.setStatus(tr('parseError'), 'err');
-			drawer.showToast(
+			toast.showToast(
 				tr('toastParseFailed'),
 				'err',
 				[
-					{ label: tr('toastViewRaw'), primary: true, onClick: () => { drawer.hideToast(); drawer.openDrawer('editor'); } },
-					...(lastGenerateParams ? [{ label: tr('toastRetry'), onClick: () => { drawer.hideToast(); startGeneration(lastGenerateParams, { fromInline: false }); } }] : [])
+					{ label: tr('toastViewRaw'), primary: true, onClick: () => { toast.hideToast(); openSidePanel('editor'); } },
+					...(lastGenerateParams ? [{ label: tr('toastRetry'), onClick: () => { toast.hideToast(); startInlineGeneration(lastGenerateParams); } }] : [])
 				]
 			);
 			return;
@@ -267,40 +253,46 @@
 				: await MdtDom.applySectionsToMdt(sections, currentSettings);
 
 			if (!res?.ok) {
-				drawer.setUndoVisible(MdtDom.hasUndoSnapshot());
 				setInlineBusy(false);
-				drawer.setStatus(tr('parseError'), 'err');
-				drawer.showToast(tr('toastParseFailed'), 'err', [
-					{ label: tr('toastViewRaw'), primary: true, onClick: () => { drawer.hideToast(); drawer.openDrawer('editor'); } }
+				toast.showToast(tr('toastParseFailed'), 'err', [
+					{ label: tr('toastViewRaw'), primary: true, onClick: () => { toast.hideToast(); openSidePanel('editor'); } }
 				]);
 				return;
 			}
 
-			drawer.setUndoVisible(res.canUndo);
 			setInlineBusy(false);
-			drawer.setStatus(truncated ? tr('truncatedPill') : tr('appliedMdt'), truncated ? 'busy' : 'ok');
 			flashAppliedFeedback();
+			broadcastSidePanelSync({
+				...(lastSyncSnapshot || {}),
+				sections,
+				isStreaming: false,
+				parseFailed: false,
+				usageSummary,
+				truncated,
+				canUndo: res.canUndo,
+				statusText: truncated ? tr('truncatedPill') : tr('appliedMdt'),
+				statusKind: truncated ? 'busy' : 'ok'
+			});
+
 			if (showSuccessToast) {
 				const baseMsg = truncated ? tr('toastTruncated') : tr('toastUpdated');
 				const toastText = usageSummary ? `${baseMsg} (${usageSummary})` : baseMsg;
-				drawer.showToast(
+				toast.showToast(
 					toastText,
 					truncated ? 'busy' : 'ok',
 					[
 						{ label: tr('inlineUndo'), danger: true, onClick: () => handleUndoMdt() },
 						{ label: tr('copyDiscord'), onClick: () => copyDiscordMarkdownFromSections(sections) },
-						{ label: tr('preview'), onClick: () => drawer.openDrawer('editor') }
+						{ label: tr('inlinePanel'), onClick: () => openSidePanel('editor') }
 					],
 					9000
 				);
 			}
 		} catch (err) {
 			const msg = err?.message || String(err);
-			drawer.setUndoVisible(MdtDom.hasUndoSnapshot());
 			setInlineBusy(false);
-			drawer.setStatus('apply error', 'err');
-			drawer.showToast(`Gagal mengisi MDT: ${msg}`, 'err', [
-				{ label: tr('inlinePanel'), onClick: () => drawer.openDrawer('editor') }
+			toast.showToast(`Gagal mengisi MDT: ${msg}`, 'err', [
+				{ label: tr('inlinePanel'), onClick: () => openSidePanel('editor') }
 			]);
 		}
 	}
@@ -308,12 +300,11 @@
 	async function handleUndoMdt() {
 		try {
 			await MdtDom.undoLastMdtEdit();
-			drawer.setUndoVisible(false);
 			setInlineBusy(false);
-			drawer.setStatus(tr('undone'), 'ok');
-			drawer.showToast(tr('toastUndone'), 'ok', [], 4000);
+			toast.showToast(tr('toastUndone'), 'ok', [], 4000);
+			broadcastSidePanelSync({ canUndo: false, statusText: tr('undone'), statusKind: 'ok' });
 		} catch (err) {
-			drawer.showToast(`Undo gagal: ${err?.message || err}`, 'err', [], 5000);
+			toast.showToast(`Undo gagal: ${err?.message || err}`, 'err', [], 5000);
 		}
 	}
 
@@ -323,27 +314,24 @@
 		}
 	}
 
-	function startGeneration(params, { fromInline = false } = {}) {
+	function startInlineGeneration(params) {
 		if (isBusy) {
 			abortActiveGeneration();
 			return;
 		}
-
-		// B5: Guard against invalidated extension context BEFORE flipping UI busy or joining editor
 		if (!Client.isExtensionAlive()) {
 			showInvalidatedToast();
 			return;
 		}
-
 		if (currentSettings.executionMode === 'direct' && !hasProviderConfigured()) {
-			drawer.showToast(tr('toastNoKey'), 'err', [
-				{ label: tr('toastSetupKey'), primary: true, onClick: () => { drawer.hideToast(); drawer.openDrawer('settings'); } }
+			toast.showToast(tr('toastNoKey'), 'err', [
+				{ label: tr('toastSetupKey'), primary: true, onClick: () => { toast.hideToast(); openSidePanel('settings'); } }
 			]);
 			return;
 		}
 		if (currentSettings.executionMode === 'php-proxy' && !currentSettings.hasPhpProxy) {
-			drawer.showToast(tr('toastNoProxy'), 'err', [
-				{ label: tr('openFullOptions'), primary: true, onClick: () => { drawer.hideToast(); Client.sendBg({ type: 'OPEN_OPTIONS' }); } }
+			toast.showToast(tr('toastNoProxy'), 'err', [
+				{ label: tr('toastOpenSettings'), primary: true, onClick: () => { toast.hideToast(); openSidePanel('settings'); } }
 			]);
 			return;
 		}
@@ -351,26 +339,14 @@
 		let port;
 		try {
 			port = chrome.runtime.connect({ name: 'tk-generate' });
-		} catch (err) {
+		} catch (_) {
 			showInvalidatedToast();
 			return;
 		}
 
 		lastGenerateParams = { ...params };
 		const meta = MdtDom.findActiveDescriptionCard();
-		const shouldStreamToMdt = Boolean(
-			params.autoApply &&
-			currentSettings.streamEditToMdt !== false &&
-			meta
-		);
-
-		let capturedTemplateMeta = params.templateMeta || null;
-		MdtDom.readNarrativeFromPage()
-			.then((pulled) => {
-				if (pulled?.existingSections) drawer?.setBaselineSections(pulled.existingSections);
-				if (!capturedTemplateMeta && pulled?.templateMeta) capturedTemplateMeta = pulled.templateMeta;
-			})
-			.catch(() => {});
+		const shouldStreamToMdt = Boolean(currentSettings.streamEditToMdt !== false && meta);
 
 		if (activeStreamSession) {
 			activeStreamSession.abort().catch(() => {});
@@ -381,36 +357,38 @@
 			: null;
 		if (streamSession) {
 			activeStreamSession = streamSession;
-			streamSession.prepare()
-				.then((info) => {
-					if (!isTerminal && info?.canUndo) {
-						drawer.setUndoVisible(true);
-					}
-				})
-				.catch(() => {});
+			streamSession.prepare().catch(() => {});
 		}
 
 		const startTime = performance.now();
 		let isTerminal = false;
 		let streamedOutput = '';
 		setInlineBusy(true, streamSession ? 'Joining...' : 'Connecting...');
-		drawer.setGenerating(true);
-		drawer.setStatus(streamSession ? tr('streamingMdt') : tr('generating'), 'busy');
-		drawer.setActualCost('');
-		drawer.setFactAudit(null);
-		drawer.setTruncatedWarning(false);
-		drawer.renderSectionsOutput({ rs: '', pc: '', narrative: '', tacs: [], raw: '' }, { isStreaming: true, parseFailed: false });
 
-		if (fromInline) {
-			drawer.showToast(
-				streamSession ? tr('toastStreaming') : tr('toastGenerating'),
-				'busy',
-				[
-					{ label: tr('stop'), danger: true, onClick: abortActiveGeneration },
-					{ label: tr('inlinePanel'), onClick: () => drawer.openDrawer('editor') }
-				]
-			);
-		}
+		broadcastSidePanelSync({
+			reportMode: params.reportMode,
+			standardInput: params.reportMode === 'standard' ? params.mainInput : '',
+			mainInput: params.reportMode === '90' ? params.mainInput : '',
+			tacs: params.tacs || [],
+			baselineSections: params.baselineSections || null,
+			sections: { rs: '', pc: '', narrative: '', tacs: [], raw: '' },
+			isStreaming: true,
+			parseFailed: false,
+			usageSummary: '',
+			truncated: false,
+			factAudit: null,
+			statusText: streamSession ? tr('streamingMdt') : tr('generating'),
+			statusKind: 'busy'
+		});
+
+		toast.showToast(
+			streamSession ? tr('toastStreaming') : tr('toastGenerating'),
+			'busy',
+			[
+				{ label: tr('stop'), danger: true, onClick: abortActiveGeneration },
+				{ label: tr('inlinePanel'), onClick: () => openSidePanel('editor') }
+			]
+		);
 
 		activePort = port;
 		const tacHints = Array.isArray(params.tacs) ? params.tacs : [];
@@ -419,13 +397,11 @@
 		const cleanup = () => {
 			if (activePort === port) activePort = null;
 			setInlineBusy(false);
-			drawer.setGenerating(false);
 			try { port.disconnect(); } catch (_) {}
 		};
 
 		port.onMessage.addListener(async (msg) => {
 			if (!msg || typeof msg !== 'object') return;
-			// R3: Bidirectional PONG keepalive
 			if (msg.type === 'ping') {
 				try { port.postMessage({ type: 'PONG' }); } catch (_) {}
 				return;
@@ -436,31 +412,22 @@
 				return;
 			}
 			if (msg.type === 'retry') {
-				const lbl = `Failover → ${msg.toProvider || 'backup'}...`;
-				setInlineStage(lbl);
-				drawer.setStatus(lbl, 'busy');
+				setInlineStage(`Failover → ${msg.toProvider || 'backup'}...`);
 				return;
 			}
 			if (msg.type === 'reset') {
 				streamedOutput = '';
 				streamSession?.reset();
-				const lbl = `Retry → ${msg.toProvider || 'backup'}...`;
-				setInlineStage(lbl);
-				drawer.setStatus(lbl, 'busy');
-				drawer.renderSectionsOutput({ rs: '', pc: '', narrative: '', tacs: [], raw: '' }, { isStreaming: true, parseFailed: false });
+				setInlineStage(`Retry → ${msg.toProvider || 'backup'}...`);
 				return;
 			}
 			if (msg.type === 'chunk') {
 				if (isTerminal) return;
 				if (msg.model) usedModel = msg.model;
-				if (typeof msg.delta === 'string') {
-					streamedOutput += msg.delta;
-				} else if (typeof msg.fullOutput === 'string') {
-					streamedOutput = msg.fullOutput;
-				}
+				if (typeof msg.delta === 'string') streamedOutput += msg.delta;
+				else if (typeof msg.fullOutput === 'string') streamedOutput = msg.fullOutput;
 				const partial = Parser.parseUnifiedToSections(streamedOutput, true, tacHints);
 				setInlineStage(deriveStreamStage(partial));
-				drawer.renderSectionsOutput(partial, { isStreaming: true, parseFailed: false });
 				if (Parser.hasAnySection(partial)) {
 					streamSession?.push(partial);
 				}
@@ -475,52 +442,37 @@
 				const hasValid = Parser.hasAnySection(parsed);
 				const truncated = Boolean(msg.truncated);
 				const usageSummary = Client.formatUsageText(finalModel, msg.usage, startTime);
+				const factAudit = hasValid && FactGuard ? FactGuard.auditReportFacts(params.input || '', finalRaw) : null;
 
-				drawer.renderSectionsOutput(parsed, { isStreaming: false, parseFailed: !hasValid });
-				drawer.setActualCost(usageSummary);
-				drawer.setTruncatedWarning(truncated);
-
-				// F3: Local Fact Guard check (zero API cost)
-				if (hasValid && FactGuard) {
-					const audit = FactGuard.auditReportFacts(params.input || '', finalRaw);
-					drawer.setFactAudit(audit);
-				}
+				broadcastSidePanelSync({
+					...(lastSyncSnapshot || {}),
+					sections: parsed,
+					isStreaming: false,
+					parseFailed: !hasValid,
+					usageSummary,
+					truncated,
+					factAudit,
+					statusText: !hasValid ? tr('parseError') : (truncated ? tr('truncatedPill') : tr('finalizingMdt')),
+					statusKind: !hasValid ? 'err' : (truncated ? 'busy' : 'ok')
+				});
 
 				refreshHistory();
 				cleanup();
 
 				if (!hasValid) {
 					if (streamSession) await streamSession.abort().catch(() => {});
-					drawer.setStatus(tr('parseError'), 'err');
-					drawer.showToast(
+					toast.showToast(
 						tr('toastParseFailed'),
 						'err',
 						[
-							{ label: tr('toastViewRaw'), primary: true, onClick: () => { drawer.hideToast(); drawer.openDrawer('editor'); } },
-							{ label: tr('toastRetry'), onClick: () => { drawer.hideToast(); startGeneration(params, { fromInline }); } }
+							{ label: tr('toastViewRaw'), primary: true, onClick: () => { toast.hideToast(); openSidePanel('editor'); } },
+							{ label: tr('toastRetry'), onClick: () => { toast.hideToast(); startInlineGeneration(params); } }
 						]
 					);
 					return;
 				}
 
-				drawer.setStatus(params.autoApply ? tr('finalizingMdt') : (truncated ? tr('truncatedPill') : tr('generated')), truncated ? 'busy' : 'ok');
-
-				if (streamSession) {
-					await applySectionsWithFeedback(parsed, { showSuccessToast: true, streamSession, usageSummary, truncated });
-				} else if (params.autoApply) {
-					await applySectionsWithFeedback(parsed, { showSuccessToast: true, usageSummary, truncated });
-				} else if (fromInline || truncated) {
-					drawer.showToast(
-						truncated ? `${tr('toastTruncated')} (${usageSummary})` : `${tr('toastDoneNoApply')} (${usageSummary})`,
-						truncated ? 'busy' : 'ok',
-						[
-							{ label: tr('applyMdt'), primary: true, onClick: () => applySectionsWithFeedback(parsed, { showSuccessToast: true, usageSummary, truncated }) },
-							{ label: tr('copyDiscord'), onClick: () => copyDiscordMarkdownFromSections(parsed) },
-							{ label: tr('preview'), onClick: () => drawer.openDrawer('editor') }
-						],
-						10000
-					);
-				}
+				await applySectionsWithFeedback(parsed, { showSuccessToast: true, streamSession, usageSummary, truncated });
 				return;
 			}
 			if (msg.type === 'aborted') {
@@ -530,12 +482,10 @@
 					if (activeStreamSession === streamSession) activeStreamSession = null;
 				}
 				cleanup();
-				drawer.setUndoVisible(MdtDom.hasUndoSnapshot());
-				drawer.setStatus(tr('stopped'), 'err');
 				const abortActions = MdtDom.hasUndoSnapshot()
 					? [{ label: tr('undoMdt'), danger: true, onClick: () => handleUndoMdt() }]
 					: [];
-				drawer.showToast(tr('toastStopped'), '', abortActions, 5000);
+				toast.showToast(tr('toastStopped'), '', abortActions, 5000);
 				return;
 			}
 			if (msg.type === 'error') {
@@ -545,16 +495,13 @@
 					if (activeStreamSession === streamSession) activeStreamSession = null;
 				}
 				cleanup();
-				drawer.setUndoVisible(MdtDom.hasUndoSnapshot());
-				const errText = msg.message || 'Unknown generation error.';
-				drawer.setStatus('error', 'err');
 				const errActions = [
-					{ label: tr('tabSettings'), onClick: () => { drawer.hideToast(); drawer.openDrawer('settings'); } }
+					{ label: tr('tabSettings'), onClick: () => { toast.hideToast(); openSidePanel('settings'); } }
 				];
 				if (MdtDom.hasUndoSnapshot()) {
 					errActions.unshift({ label: tr('undoMdt'), danger: true, onClick: () => handleUndoMdt() });
 				}
-				drawer.showToast(errText, 'err', errActions);
+				toast.showToast(msg.message || 'Unknown generation error.', 'err', errActions);
 			}
 		});
 
@@ -567,7 +514,6 @@
 				}
 				activePort = null;
 				setInlineBusy(false);
-				drawer.setGenerating(false);
 			}
 		});
 
@@ -583,111 +529,11 @@
 				incidentId: meta?.incidentId || '',
 				incidentUrl: meta?.incidentUrl || window.location.href,
 				incidentTitle: meta?.incidentTitle || '',
-				templateMeta: capturedTemplateMeta
+				templateMeta: params.templateMeta || null
 			});
 		} catch (_) {
 			cleanup();
 			if (streamSession) streamSession.abort().catch(() => {});
-			showInvalidatedToast();
-		}
-	}
-
-	// F2: Single-section streaming refine / regenerate
-	function startSectionRefine({ sectionKey, sectionLabel, currentText, instruction, originalNotes, model, lang }) {
-		if (isBusy) return;
-		if (!Client.isExtensionAlive()) {
-			showInvalidatedToast();
-			return;
-		}
-		if (currentSettings.executionMode !== 'direct' || !hasProviderConfigured()) {
-			drawer.showToast(tr('toastNoKey'), 'err', [
-				{ label: tr('toastSetupKey'), primary: true, onClick: () => { drawer.hideToast(); drawer.openDrawer('settings'); } }
-			]);
-			return;
-		}
-
-		let port;
-		try {
-			port = chrome.runtime.connect({ name: 'tk-generate' });
-		} catch (_) {
-			showInvalidatedToast();
-			return;
-		}
-
-		const startTime = performance.now();
-		let buf = '';
-		activePort = port;
-		setInlineBusy(true, `Refining ${sectionLabel}...`);
-		drawer.setGenerating(true);
-		drawer.setStatus(tr('refining'), 'busy');
-
-		const cleanup = () => {
-			if (activePort === port) activePort = null;
-			setInlineBusy(false);
-			drawer.setGenerating(false);
-			try { port.disconnect(); } catch (_) {}
-		};
-
-		port.onMessage.addListener((msg) => {
-			if (!msg || typeof msg !== 'object') return;
-			if (msg.type === 'ping') {
-				try { port.postMessage({ type: 'PONG' }); } catch (_) {}
-				return;
-			}
-			if (msg.type === 'reset') {
-				buf = '';
-				return;
-			}
-			if (msg.type === 'refine_chunk') {
-				buf += msg.delta || '';
-				drawer.updateSingleSection(sectionKey, Parser.sanitizeSectionBody(buf), true);
-				return;
-			}
-			if (msg.type === 'refine_done') {
-				const finalText = Parser.sanitizeSectionBody(msg.text || buf);
-				drawer.updateSingleSection(sectionKey, finalText, false);
-				drawer.setActualCost(Client.formatUsageText(msg.model || currentSettings.model, msg.usage, startTime));
-				drawer.setStatus(msg.truncated ? tr('truncatedPill') : tr('generated'), msg.truncated ? 'busy' : 'ok');
-				if (FactGuard) {
-					const fullPlain = Parser.buildFullReportPlain(drawer.getCurrentSections(), true);
-					drawer.setFactAudit(FactGuard.auditReportFacts(originalNotes || '', fullPlain));
-				}
-				cleanup();
-				return;
-			}
-			if (msg.type === 'aborted') {
-				drawer.setStatus(tr('stopped'), 'err');
-				cleanup();
-				return;
-			}
-			if (msg.type === 'error') {
-				drawer.setStatus('error', 'err');
-				drawer.showToast(msg.message || 'Refine failed.', 'err', [], 6000);
-				cleanup();
-			}
-		});
-
-		port.onDisconnect.addListener(() => {
-			if (activePort === port) {
-				activePort = null;
-				setInlineBusy(false);
-				drawer.setGenerating(false);
-			}
-		});
-
-		try {
-			port.postMessage({
-				type: 'REFINE',
-				sectionKey,
-				sectionLabel,
-				currentText,
-				instruction,
-				originalNotes,
-				model: model || currentSettings.model,
-				lang: lang || currentSettings.lang
-			});
-		} catch (_) {
-			cleanup();
 			showInvalidatedToast();
 		}
 	}
@@ -714,31 +560,28 @@
 
 	function launchInlineWithPulled(pulled, effectiveLang) {
 		if (pulled.tacNotes && pulled.tacNotes.length > 0) {
-			drawer.setCode90Inputs(pulled.narrativeText, pulled.tacNotes);
-			startGeneration({
+			startInlineGeneration({
 				input: [pulled.narrativeText, ...pulled.tacNotes.map(t => t.text)].join('\n\n'),
 				reportMode: '90',
 				mainInput: pulled.narrativeText,
 				tacs: pulled.tacNotes,
 				model: currentSettings.model,
 				lang: effectiveLang,
-				autoApply: true,
+				baselineSections: pulled.existingSections || null,
 				templateMeta: pulled.templateMeta || null
-			}, { fromInline: true });
+			});
 			return;
 		}
-
-		drawer.setStandardInput(pulled.narrativeText);
-		startGeneration({
+		startInlineGeneration({
 			input: pulled.narrativeText,
 			reportMode: 'standard',
 			mainInput: pulled.narrativeText,
 			tacs: [],
 			model: currentSettings.model,
 			lang: effectiveLang,
-			autoApply: true,
+			baselineSections: pulled.existingSections || null,
 			templateMeta: pulled.templateMeta || null
-		}, { fromInline: true });
+		});
 	}
 
 	async function handleInlineAutoComplete() {
@@ -753,27 +596,23 @@
 
 		const pulled = await MdtDom.readNarrativeFromPage();
 		if (!pulled.found) {
-			drawer.showToast(tr('toastNoEditor'), 'err', [], 4000);
+			toast.showToast(tr('toastNoEditor'), 'err', [], 4000);
 			return;
 		}
 
-		if (pulled.existingSections) {
-			drawer.setBaselineSections(pulled.existingSections);
-		}
-
 		if (!pulled.narrativeText) {
-			drawer.openDrawer('editor');
-			drawer.showToast(tr('toastEmptyNarrative'), 'busy', [], 5000);
+			toast.showToast(tr('toastEmptyNarrative'), 'busy', [
+				{ label: tr('inlinePanel'), primary: true, onClick: () => { toast.hideToast(); openSidePanel('editor'); } }
+			], 6000);
 			return;
 		}
 
 		const inlineLangSel = inlineBarRef?.querySelector('[data-tk-action="lang"]');
 		const effectiveLang = inlineLangSel?.value || currentSettings.lang || 'auto';
 
-		// B9: Detect re-running Auto-Complete on an already-generated formal Narrative
 		const priorOriginal = findMatchingOriginalNotes(pulled.narrativeText, pulled.incidentId);
 		if (priorOriginal) {
-			drawer.showToast(
+			toast.showToast(
 				tr('toastAlreadyFormatted'),
 				'busy',
 				[
@@ -781,7 +620,7 @@
 						label: tr('toastUseOriginal'),
 						primary: true,
 						onClick: () => {
-							drawer.hideToast();
+							toast.hideToast();
 							if (priorOriginal.reportMode === '90') {
 								const rawIn = priorOriginal.rawInput;
 								const mainM = rawIn.match(/\[MAIN SCENE \/ ROBBERY NOTES\]\s*([\s\S]*?)(?=\n\s*\[POV TAC-\d+ NOTES\]|$)/i);
@@ -797,7 +636,7 @@
 					{
 						label: tr('toastUseCurrent'),
 						onClick: () => {
-							drawer.hideToast();
+							toast.hideToast();
 							launchInlineWithPulled(pulled, effectiveLang);
 						}
 					}
@@ -808,124 +647,6 @@
 		}
 
 		launchInlineWithPulled(pulled, effectiveLang);
-	}
-
-	async function handlePullFromMdt() {
-		const pulled = await MdtDom.readNarrativeFromPage();
-		if (!pulled.found) {
-			drawer.showToast(tr('toastNoEditor'), 'err', [], 4000);
-			return;
-		}
-		if (pulled.existingSections) {
-			drawer.setBaselineSections(pulled.existingSections);
-		}
-		if (!pulled.narrativeText) {
-			drawer.showToast(tr('toastEmptyNarrative'), '', [], 3500);
-			return;
-		}
-		if (pulled.tacNotes && pulled.tacNotes.length > 0) {
-			drawer.setCode90Inputs(pulled.narrativeText, pulled.tacNotes);
-		} else {
-			drawer.setStandardInput(pulled.narrativeText);
-		}
-		drawer.setStatus(tr('pulledMdt'), 'ok');
-	}
-
-	function initDrawer() {
-		drawer = DrawerUI.createDrawerController({
-			onGenerate: (params) => startGeneration(params, { fromInline: false }),
-			onRefineSection: (params) => startSectionRefine(params),
-			onAbort: abortActiveGeneration,
-			onPullFromMdt: handlePullFromMdt,
-			onApplyToMdt: (sections) => applySectionsWithFeedback(sections, { showSuccessToast: true }),
-			onUndoMdt: handleUndoMdt,
-			onOpenHistory: refreshHistory,
-			onOpenSettings: () => refreshSettings({ fromStorageEvent: false }),
-			onDraftChange: (draft) => scheduleSaveDraft(draft),
-			onClearHistory: async () => {
-				await Client.sendBg({ type: 'CLEAR_HISTORY' });
-				refreshHistory();
-			},
-			onDeleteHistoryItem: async (id) => {
-				const res = await Client.sendBg({ type: 'DELETE_HISTORY_ITEM', id });
-				if (res?.ok && Array.isArray(res.history)) {
-					cachedHistory = res.history;
-					const ctx = MdtDom.findActiveDescriptionCard();
-					drawer.renderHistory(res.history, ctx?.incidentId || '');
-				}
-			},
-			onTogglePinHistory: async (id) => {
-				const res = await Client.sendBg({ type: 'TOGGLE_PIN_HISTORY', id });
-				if (res?.ok && Array.isArray(res.history)) {
-					cachedHistory = res.history;
-					const ctx = MdtDom.findActiveDescriptionCard();
-					drawer.renderHistory(res.history, ctx?.incidentId || '');
-				}
-			},
-			onQuickSettingChange: async (partial) => {
-				const res = await Client.sendBg({ type: 'SAVE_SETTINGS', settings: partial });
-				if (res?.invalidated) {
-					showInvalidatedToast();
-					return;
-				}
-				if (res?.ok && res.settings) {
-					currentSettings = res.settings;
-					refreshInlineBarContext();
-				}
-			},
-			onSaveSettings: async (formSettings, reply) => {
-				const res = await Client.sendBg({ type: 'SAVE_SETTINGS', settings: formSettings });
-				if (res?.invalidated) {
-					showInvalidatedToast();
-					reply(tr('toastExtInvalidated'));
-					return;
-				}
-				if (res?.ok && res.settings) {
-					currentSettings = res.settings;
-					if (res.promptOverhead) promptOverhead = res.promptOverhead;
-					drawer.applySettingsToUi(currentSettings, promptOverhead, { fromStorageEvent: false });
-					refreshInlineBarContext();
-					reply(tr('settingsSaved'));
-				} else {
-					reply(res?.message || 'Save failed.');
-				}
-			},
-			onAddKeys: async (keys, reply) => {
-				const res = await Client.sendBg({ type: 'ADD_KEYS', keys });
-				if (res?.invalidated) {
-					showInvalidatedToast();
-					return;
-				}
-				if (res?.ok && res.settings) {
-					currentSettings = res.settings;
-					drawer.applySettingsToUi(currentSettings, promptOverhead, { fromStorageEvent: true, forceKeysSync: true });
-					refreshInlineBarContext();
-					reply?.(res);
-				}
-			},
-			onRemoveKey: async (id, reply) => {
-				const res = await Client.sendBg({ type: 'REMOVE_KEY', id });
-				if (res?.ok && res.settings) {
-					currentSettings = res.settings;
-					drawer.applySettingsToUi(currentSettings, promptOverhead, { fromStorageEvent: true, forceKeysSync: true });
-					refreshInlineBarContext();
-					reply?.(res);
-				}
-			},
-			onSetActiveKey: async (id, reply) => {
-				const res = await Client.sendBg({ type: 'SET_ACTIVE_KEY', id });
-				if (res?.ok && res.settings) {
-					currentSettings = res.settings;
-					drawer.applySettingsToUi(currentSettings, promptOverhead, { fromStorageEvent: true, forceKeysSync: true });
-					reply?.(res);
-				}
-			},
-			onTestKeys: async (reply) => {
-				const res = await Client.sendBg({ type: 'TEST_KEYS' });
-				reply?.(res);
-			},
-			onOpenOptions: () => Client.sendBg({ type: 'OPEN_OPTIONS' })
-		});
 	}
 
 	function attachEditorWatcher(editorEl) {
@@ -939,7 +660,6 @@
 	function injectInlineControls(force = false) {
 		const href = window.location.href;
 		if (!force && inlineBarRef?.isConnected && href === lastObservedUrl) {
-			// B10: Cheaply detect if Quill remounted .ql-editor (e.g. after Join Editor)
 			const localEditor = inlineBarRef.parentElement?.querySelector('.ql-editor');
 			if (localEditor && localEditor !== lastWatchedEditorEl) {
 				attachEditorWatcher(localEditor);
@@ -958,7 +678,6 @@
 		const existing = anchorParent.querySelector(':scope > .tk-mdt-inline-bar');
 		if (existing) {
 			inlineBarRef = existing;
-			drawer?.setUndoVisible(MdtDom.hasUndoSnapshot());
 			refreshInlineBarContext();
 			return;
 		}
@@ -981,7 +700,7 @@
 		badge.textContent = tr('ready');
 		badge.addEventListener('click', () => {
 			if (badge.dataset.tkAction === 'setup-key') {
-				drawer.openDrawer('settings');
+				openSidePanel('settings');
 			}
 		});
 
@@ -1000,10 +719,7 @@
 		langSel.value = currentSettings.lang || 'auto';
 		langSel.addEventListener('change', async () => {
 			const res = await Client.sendBg({ type: 'SAVE_SETTINGS', settings: { lang: langSel.value } });
-			if (res?.ok && res.settings) {
-				currentSettings = res.settings;
-				drawer?.applySettingsToUi(currentSettings, promptOverhead, { fromStorageEvent: true });
-			}
+			if (res?.ok && res.settings) currentSettings = res.settings;
 		});
 
 		const autoBtn = document.createElement('button');
@@ -1028,16 +744,8 @@
 		panelBtn.className = 'tk-mdt-btn';
 		panelBtn.dataset.tkAction = 'panel';
 		panelBtn.textContent = tr('inlinePanel');
-		panelBtn.title = 'Buka drawer Tangan Kanan XPP (Alt+Shift+K)';
-		panelBtn.addEventListener('click', async () => {
-			const opening = !drawer.isOpen();
-			drawer.toggleDrawer();
-			if (opening) {
-				await refreshSettings({ fromStorageEvent: false });
-				await refreshHistory();
-				await loadDraftForCurrentIncident();
-			}
-		});
+		panelBtn.title = 'Buka Sidebar Tangan Kanan XPP (Alt+Shift+K)';
+		panelBtn.addEventListener('click', () => openSidePanel('editor'));
 
 		actions.appendChild(langSel);
 		actions.appendChild(autoBtn);
@@ -1055,7 +763,6 @@
 			anchorParent.prepend(bar);
 		}
 		inlineBarRef = bar;
-		drawer?.setUndoVisible(MdtDom.hasUndoSnapshot());
 		refreshInlineBarContext();
 	}
 
@@ -1073,55 +780,138 @@
 		}, force ? 40 : 180);
 	}
 
+	// Side Panel <-> MDT Content Script RPC bridge
 	chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 		if (!msg || typeof msg !== 'object') return false;
-		if (msg.type === 'POPUP_GET_STATUS') {
+
+		if (msg.type === 'MDT_GET_STATUS' || msg.type === 'POPUP_GET_STATUS') {
 			const ctx = MdtDom.findActiveDescriptionCard();
 			sendResponse({
 				ok: true,
 				hasEditor: Boolean(ctx),
 				incidentId: ctx?.incidentId || '',
 				incidentTitle: ctx?.incidentTitle || '',
+				incidentUrl: ctx?.incidentUrl || window.location.href,
 				isReadOnly: ctx?.isReadOnly ?? null,
+				hasUndo: MdtDom.hasUndoSnapshot(),
 				isBusy
 			});
 			return false;
 		}
-		if (msg.type === 'POPUP_TOGGLE_DRAWER') {
-			if (msg.tab) drawer.openDrawer(msg.tab);
-			else drawer.toggleDrawer();
-			if (drawer.isOpen()) {
-				refreshSettings({ fromStorageEvent: false });
-				refreshHistory();
-				loadDraftForCurrentIncident();
-			}
-			sendResponse({ ok: true });
-			return false;
-		}
+
 		if (msg.type === 'POPUP_AUTO_COMPLETE') {
 			handleInlineAutoComplete();
 			sendResponse({ ok: true });
 			return false;
 		}
+
+		if (msg.type === 'MDT_PULL_NARRATIVE') {
+			MdtDom.readNarrativeFromPage()
+				.then((res) => sendResponse({ ok: true, ...res }))
+				.catch((err) => sendResponse({ ok: false, found: false, message: err?.message || String(err) }));
+			return true;
+		}
+
+		if (msg.type === 'MDT_APPLY_SECTIONS') {
+			MdtDom.applySectionsToMdt(msg.sections, currentSettings)
+				.then((res) => {
+					flashAppliedFeedback();
+					refreshInlineBarContext();
+					sendResponse({ ok: true, canUndo: res.canUndo });
+				})
+				.catch((err) => sendResponse({ ok: false, message: err?.message || String(err) }));
+			return true;
+		}
+
+		if (msg.type === 'MDT_UNDO') {
+			MdtDom.undoLastMdtEdit()
+				.then(() => {
+					refreshInlineBarContext();
+					sendResponse({ ok: true });
+				})
+				.catch((err) => sendResponse({ ok: false, message: err?.message || String(err) }));
+			return true;
+		}
+
+		if (msg.type === 'MDT_STREAM_BEGIN') {
+			(async () => {
+				try {
+					if (panelStreamSession) {
+						await panelStreamSession.abort().catch(() => {});
+					}
+					panelStreamSession = MdtDom.createStreamApplySession(currentSettings);
+					const info = await panelStreamSession.prepare();
+					refreshInlineBarContext();
+					sendResponse({ ok: true, canUndo: Boolean(info?.canUndo) });
+				} catch (err) {
+					sendResponse({ ok: false, message: err?.message || String(err) });
+				}
+			})();
+			return true;
+		}
+
+		if (msg.type === 'MDT_STREAM_PUSH') {
+			if (panelStreamSession && msg.sections) {
+				panelStreamSession.push(msg.sections);
+			}
+			sendResponse({ ok: true });
+			return false;
+		}
+
+		if (msg.type === 'MDT_STREAM_RESET') {
+			panelStreamSession?.reset();
+			sendResponse({ ok: true });
+			return false;
+		}
+
+		if (msg.type === 'MDT_STREAM_FINISH') {
+			(async () => {
+				try {
+					const session = panelStreamSession;
+					panelStreamSession = null;
+					const res = session
+						? await session.finish(msg.sections)
+						: await MdtDom.applySectionsToMdt(msg.sections, currentSettings);
+					if (res?.ok) {
+						flashAppliedFeedback();
+					}
+					refreshInlineBarContext();
+					sendResponse(res || { ok: false, message: 'Empty response.' });
+				} catch (err) {
+					sendResponse({ ok: false, message: err?.message || String(err) });
+				}
+			})();
+			return true;
+		}
+
+		if (msg.type === 'MDT_STREAM_ABORT') {
+			(async () => {
+				if (panelStreamSession) {
+					await panelStreamSession.abort().catch(() => {});
+					panelStreamSession = null;
+				}
+				refreshInlineBarContext();
+				sendResponse({ ok: true });
+			})();
+			return true;
+		}
+
 		return false;
 	});
 
-	// S2 + B3: Never read raw apiKeys from chrome.storage directly; re-fetch sanitized settings from SW
 	chrome.storage.onChanged.addListener((changes, areaName) => {
 		if (areaName !== 'local') return;
 		if (changes.tk_ext_settings || changes.tk_ext_key_state) {
-			refreshSettings({ fromStorageEvent: true });
+			refreshSettings();
 		}
 		if (changes.tk_ext_history?.newValue) {
 			cachedHistory = changes.tk_ext_history.newValue;
-			const ctx = MdtDom.findActiveDescriptionCard();
-			drawer?.renderHistory(changes.tk_ext_history.newValue, ctx?.incidentId || '');
 		}
 	});
 
 	async function bootstrap() {
-		initDrawer();
-		await refreshSettings({ fromStorageEvent: false });
+		toast = ToastUI.createToastController();
+		await refreshSettings();
 		await refreshHistory();
 		injectInlineControls(true);
 
@@ -1134,10 +924,9 @@
 		const onRouteChange = () => {
 			lastObservedUrl = '';
 			lastWatchedEditorEl = null;
-			drawer?.setUndoVisible(MdtDom.hasUndoSnapshot());
 			scheduleScan(true);
-			if (drawer?.isOpen()) {
-				loadDraftForCurrentIncident();
+			if (Client.isExtensionAlive()) {
+				chrome.runtime.sendMessage({ type: 'MDT_ROUTE_CHANGED' }).catch(() => {});
 			}
 		};
 		window.addEventListener('popstate', onRouteChange);

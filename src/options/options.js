@@ -187,7 +187,6 @@
 			autoJoinEditor: $('autoJoinChk').checked,
 			autoApplyOnGenerate: $('autoApplyChk').checked,
 			streamEditToMdt: $('streamEditChk').checked,
-			drawerDocked: $('drawerDockedChk').checked,
 			autoLeaveAfterApply: $('autoLeaveChk').checked,
 			strictMinWords: $('strictMinChk').checked,
 			officerProfile: {
@@ -221,7 +220,6 @@
 		$('autoJoinChk').checked = s.autoJoinEditor !== false;
 		$('autoApplyChk').checked = s.autoApplyOnGenerate !== false;
 		$('streamEditChk').checked = s.streamEditToMdt !== false;
-		$('drawerDockedChk').checked = s.drawerDocked !== false;
 		$('autoLeaveChk').checked = Boolean(s.autoLeaveAfterApply);
 		$('strictMinChk').checked = Boolean(s.strictMinWords);
 		setDirty(false);
@@ -241,7 +239,7 @@
 	for (const id of [
 		'execMode', 'modelSelect', 'langSelect', 'phpProxyUrl',
 		'profRank', 'profName', 'profBadge', 'profCallsign', 'profDept',
-		'autoJoinChk', 'autoApplyChk', 'streamEditChk', 'drawerDockedChk', 'autoLeaveChk', 'strictMinChk'
+		'autoJoinChk', 'autoApplyChk', 'streamEditChk', 'autoLeaveChk', 'strictMinChk'
 	]) {
 		$(id).addEventListener('change', () => setDirty(true));
 		$(id).addEventListener('input', () => setDirty(true));

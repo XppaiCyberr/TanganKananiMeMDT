@@ -22,9 +22,9 @@ Simply write rough patrol notes under **`Narrative:`** in the MDT template (or i
    - Injects a compact tactical bar right above the `Description` editor with a live context badge (`112w · ready`, `90 · 3 TAC`), inline language selector (`Auto / ID / EN`), **`Auto-Complete` / `Stop`**, per-incident **`Undo`**, and **`TK Panel`** (`Alt+Shift+K`).
    - Automatically clicks **`Join Editor`** if `Read-only`, streams edits live into Quill via Delta ops with 1-click **Undo**, and guards against accidentally re-formatting an already-generated Narrative.
 
-2. **Non-Blocking Docked Side Panel (`TK Panel`)**
-   - **Docked Mode** (pushes the MDT page aside cleanly so you can read suspect charges/evidence while editing) + **Overlay Mode** toggle + drag-to-resize width.
-   - **Closed Shadow DOM** & **Stream-Safe Key Manager**: raw API keys are never sent to the MDT page and stay masked (`sk-or-v1-••••cdef`) for Twitch/YouTube/Discord safety. Reveal is restricted to the trusted Full Options page.
+2. **Native Chrome Side Panel (`chrome.sidePanel`)**
+   - Click the extension toolbar icon, press `Alt+Shift+K`, or click **`TK Panel`** on iMe MDT to open the native browser sidebar right beside MDT (no overlapping modal, native Chrome resizing, works standalone on any tab too!).
+   - Runs in a trusted `chrome-extension://` origin completely isolated from `mdt.imeroleplay.com`, with a **Stream-Safe Key Manager** (keys masked by default for Twitch/YouTube/Discord screen-share).
    - **Pre-Flight 5W+1H Checklist** (`When / Who / Where / What / Why / How`) & **Zero-Cost Fact Guard** cross-checking license plates, MDT warrant IDs, callsigns, and times between input and output.
    - **Editable Output + Per-Section Refine (`↻`)**: edit any generated section inline while preserving `**bold**`, or refine a single section (`More concise`, `More formal`, `Add detail`, `Fix grammar`).
    - **Before/After Diff View**, **Copy Rich**, **Discord MD** (preserves `**5W+1H**` markdown bold), **Per-Incident Auto-Saved Drafts**, **Officer Profile** + **MDT Template Metadata** context injection, and **History** (filters, pin/star, preview, single delete, 2-step Clear confirm).
@@ -43,9 +43,9 @@ Simply write rough patrol notes under **`Narrative:`** in the MDT template (or i
 ### Keyboard Shortcuts
 
 - `Alt+Shift+A` — 1-Click Auto-Complete on active MDT incident
-- `Alt+Shift+K` — Toggle `TK Panel`
-- `Ctrl+Enter` — Generate inside `TK Panel`
-- `Esc` — Close `TK Panel` (when focused inside panel or in Overlay mode)
+- `Alt+Shift+K` — Open Tangan Kanan XPP Chrome Sidebar
+- `Ctrl+Enter` — Generate inside Sidebar
+- Toolbar icon click — Toggle Chrome Sidebar
 - Customize shortcuts anytime at `chrome://extensions/shortcuts`.
 
 ### Development & Packaging (`pnpm`)
@@ -72,9 +72,9 @@ Cukup tulis catatan kasar patroli di bawah **`Narrative:`** pada template MDT (a
    - Bar taktis ringkas di atas editor `Description` dengan badge konteks (`112w · siap`, `90 · 3 TAC`), pemilih bahasa cepat (`Auto / ID / EN`), tombol **`Auto-Complete` / `Stop`**, **`Undo`** terisolasi per incident, dan **`TK Panel`** (`Alt+Shift+K`).
    - Otomatis klik **`Join Editor`** jika masih `Read-only`, menulis live via Quill Delta, dan mendeteksi jika Anda tidak sengaja menekan Auto-Complete ulang pada `Narrative:` yang sudah diformat (menawarkan opsi **Pakai Catatan Asli**).
 
-2. **Side Panel Dock Non-Blocking (`TK Panel`)**
-   - **Mode Dock** (menggeser halaman MDT secara halus agar Anda tetap bisa membaca data suspek/bukti sambil mengedit) + mode **Overlay** + lebar panel dapat di-drag.
-   - **Closed Shadow DOM & Key Manager Aman untuk Stream:** API key mentah tidak pernah dikirim ke halaman MDT dan selalu disamarkan (`sk-or-v1-••••cdef`). Tombol Reveal hanya ada di halaman Full Options.
+2. **Chrome Sidebar Asli (`chrome.sidePanel`)**
+   - Klik ikon ekstensi di toolbar Chrome, tekan `Alt+Shift+K`, atau klik **`TK Panel`** di iMe MDT untuk membuka sidebar bawaan Chrome tepat di sebelah MDT (tanpa menutupi halaman, resize bawaan Chrome, dan bisa dipakai standalone di tab mana pun!).
+   - Berjalan di origin `chrome-extension://` yang terisolasi penuh dari `mdt.imeroleplay.com`, lengkap dengan **Key Manager Aman untuk Stream** (tersamar secara default untuk Twitch/YouTube/Discord).
    - **Checklist 5W+1H Pra-Generate** (`When / Who / Where / What / Why / How`) & **Fact Guard** lokal tanpa biaya API yang mengecek kecocokan plat nomor, MDT ID, callsign, dan waktu antara catatan dan hasil AI.
    - **Edit Langsung & Revisi Per-Bagian (`↻`):** Klik teks hasil untuk mengedit inline (bold tetap terjaga) atau revisi satu bagian saja (`Lebih ringkas`, `Lebih formal`, `Tambah detail`, `Perbaiki bahasa`).
    - **Diff Sebelum/Sesudah**, **Salin Rich** & **Discord MD** (`**bold**` terjaga), **Draft Tersimpan Otomatis per Incident**, **Profil Petugas** + **Konteks Metadata Template MDT**, serta **Riwayat** (filter, sematkan/pin, preview, hapus satuan, konfirmasi 2 langkah).
