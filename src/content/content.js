@@ -78,7 +78,6 @@
 		const autoBtn = inlineBarRef.querySelector('[data-tk-action="auto"]');
 		const dot = inlineBarRef.querySelector('.tk-mdt-dot');
 		const undoBtn = inlineBarRef.querySelector('[data-tk-action="undo"]');
-		const langSel = inlineBarRef.querySelector('[data-tk-action="lang"]');
 		const badge = inlineBarRef.querySelector('[data-tk-role="badge"]');
 
 		if (autoBtn) {
@@ -88,7 +87,6 @@
 			const lbl = autoBtn.querySelector('.tk-btn-label');
 			if (lbl) lbl.textContent = busy ? tr('inlineStop') : tr('inlineAutoComplete');
 		}
-		if (langSel) langSel.disabled = busy;
 		if (dot) {
 			dot.classList.toggle('busy', busy);
 			dot.classList.toggle('warn', !busy && !hasProviderConfigured());
@@ -131,16 +129,12 @@
 		const badge = inlineBarRef.querySelector('[data-tk-role="badge"]');
 		const dot = inlineBarRef.querySelector('.tk-mdt-dot');
 		const undoBtn = inlineBarRef.querySelector('[data-tk-action="undo"]');
-		const langSel = inlineBarRef.querySelector('[data-tk-action="lang"]');
 		const panelBtn = inlineBarRef.querySelector('[data-tk-action="panel"]');
 		const autoBtnLbl = inlineBarRef.querySelector('[data-tk-action="auto"] .tk-btn-label');
 
 		if (undoBtn) {
 			undoBtn.hidden = !MdtDom.hasUndoSnapshot();
 			undoBtn.textContent = tr('inlineUndo');
-		}
-		if (langSel && langSel.value !== (currentSettings.lang || 'auto')) {
-			langSel.value = currentSettings.lang || 'auto';
 		}
 		if (panelBtn) panelBtn.textContent = tr('inlinePanel');
 		if (autoBtnLbl) autoBtnLbl.textContent = tr('inlineAutoComplete');
@@ -607,8 +601,7 @@
 			return;
 		}
 
-		const inlineLangSel = inlineBarRef?.querySelector('[data-tk-action="lang"]');
-		const effectiveLang = inlineLangSel?.value || currentSettings.lang || 'auto';
+		const effectiveLang = currentSettings.lang || 'auto';
 
 		const priorOriginal = findMatchingOriginalNotes(pulled.narrativeText, pulled.incidentId);
 		if (priorOriginal) {
@@ -710,18 +703,6 @@
 		const actions = document.createElement('div');
 		actions.className = 'tk-mdt-inline-actions';
 
-		const langSel = document.createElement('select');
-		langSel.className = 'tk-mdt-select';
-		langSel.dataset.tkAction = 'lang';
-		langSel.setAttribute('aria-label', 'Output Language');
-		langSel.title = 'Bahasa output laporan (Auto / ID / EN)';
-		langSel.innerHTML = '<option value="auto">Auto</option><option value="id">ID</option><option value="en">EN</option>';
-		langSel.value = currentSettings.lang || 'auto';
-		langSel.addEventListener('change', async () => {
-			const res = await Client.sendBg({ type: 'SAVE_SETTINGS', settings: { lang: langSel.value } });
-			if (res?.ok && res.settings) currentSettings = res.settings;
-		});
-
 		const autoBtn = document.createElement('button');
 		autoBtn.type = 'button';
 		autoBtn.className = 'tk-mdt-btn tk-mdt-btn-primary';
@@ -747,7 +728,6 @@
 		panelBtn.title = 'Buka Sidebar Tangan Kanan XPP (Alt+Shift+K)';
 		panelBtn.addEventListener('click', () => openSidePanel('editor'));
 
-		actions.appendChild(langSel);
 		actions.appendChild(autoBtn);
 		actions.appendChild(undoBtn);
 		actions.appendChild(panelBtn);
