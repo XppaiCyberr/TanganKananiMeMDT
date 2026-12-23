@@ -1,4 +1,4 @@
-# Tangan Kanan XPP — iMe MDT Auto-Editor (Chrome Extension v1.1.0)
+# Tangan Kanan XPP — iMe MDT Auto-Editor (Chrome Extension v1.2.0)
 
 > **Language / Bahasa:** [English](#english) | [Bahasa Indonesia](#bahasa-indonesia)
 
@@ -53,7 +53,7 @@ Simply write rough patrol notes under **`Narrative:`** in the MDT template (or i
 ```powershell
 pnpm check      # Syntax check all JS/MJS files
 pnpm test       # Run full unit test suite
-pnpm pack:ext   # Build clean dist/tangan-kanan-xpp-v1.1.0.zip
+pnpm pack:ext   # Build clean dist/tangan-kanan-xpp-v1.2.0.zip
 ```
 
 ---
@@ -94,5 +94,5 @@ Cukup tulis catatan kasar patroli di bawah **`Narrative:`** pada template MDT (a
 ```powershell
 pnpm check      # Cek sintaks semua file JS/MJS
 pnpm test       # Jalankan seluruh unit test
-pnpm pack:ext   # Kemas zip bersih ke dist/tangan-kanan-xpp-v1.1.0.zip
+pnpm pack:ext   # Kemas zip bersih ke dist/tangan-kanan-xpp-v1.2.0.zip
 ```

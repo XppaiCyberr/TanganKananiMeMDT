@@ -10,7 +10,7 @@ test('manifest.json is valid MV3 with Chrome Side Panel and all referenced files
 	const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 
 	assert.equal(manifest.manifest_version, 3);
-	assert.equal(manifest.version, '1.1.0');
+	assert.equal(manifest.version, '1.2.0');
 	assert.ok(manifest.permissions.includes('sidePanel'));
 	assert.ok(manifest.side_panel?.default_path);
 	assert.ok(fs.existsSync(path.join(ROOT, manifest.side_panel.default_path)));

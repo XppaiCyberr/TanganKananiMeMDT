@@ -347,18 +347,16 @@ test('extractTemplateMeta extracts real MDT header metadata while skipping place
 	assert.equal(meta.processedSuspect, '');
 });
 
-test('formatProcessedByLabel resolves badge, rank, and name from profile, navbar, and template fallbacks', () => {
-	assert.equal(
-		Parser.formatProcessedByLabel({ badge: '4021', rank: 'Deputy', name: 'Mat Anee' }, 'Other'),
-		'#4021 Deputy Mat Anee'
-	);
-	assert.equal(
-		Parser.formatProcessedByLabel({}, 'Mat Anee', { firstResponder: '#1234 Officer Mat Anee' }),
-		'#1234 Officer Mat Anee'
-	);
-	assert.equal(
-		Parser.formatProcessedByLabel({}, 'Mat Anee', {}),
-		'#XXX Mat Anee'
+test('formatProcessedByLabel defaults to #XXX Officer/Deputy Name unless explicitly overridden', () => {
+	assert.equal(Parser.formatProcessedByLabel(), '#XXX Officer/Deputy Name');
+	assert.equal(Parser.formatProcessedByLabel(''), '#XXX Officer/Deputy Name');
+	assert.equal(Parser.formatProcessedByLabel('#4021 Deputy Mat Anee'), '#4021 Deputy Mat Anee');
+	assert.deepEqual(
+		Parser.formatProcessedSuspectLines(['Bido Saputra', 'Charles Deluca']),
+		[
+			'Bido Saputra - Processed by #XXX Officer/Deputy Name',
+			'Charles Deluca - Processed by #XXX Officer/Deputy Name'
+		]
 	);
 });
 
@@ -378,8 +376,7 @@ test('planProcessedSuspectDeltaOps replaces placeholders, preserves existing man
 	].join('\n');
 
 	const lines = Parser.formatProcessedSuspectLines(
-		['Bido Saputra', 'Charles Deluca', 'Gavin Bearmont'],
-		'#4021 Deputy Mat Anee'
+		['Bido Saputra', 'Charles Deluca', 'Gavin Bearmont']
 	);
 	const ops = Parser.planProcessedSuspectDeltaOps(docWithExisting, lines);
 	const res = applyDeltaOpsToText(docWithExisting, ops);
@@ -392,8 +389,8 @@ test('planProcessedSuspectDeltaOps replaces placeholders, preserves existing man
 			'',
 			'Processed Suspect :',
 			'Bido Saputra - Processed by #9999 Officer Orlen Elmilo',
-			'Charles Deluca - Processed by #4021 Deputy Mat Anee',
-			'Gavin Bearmont - Processed by #4021 Deputy Mat Anee',
+			'Charles Deluca - Processed by #XXX Officer/Deputy Name',
+			'Gavin Bearmont - Processed by #XXX Officer/Deputy Name',
 			'',
 			'Approval by Supervisor :',
 			''

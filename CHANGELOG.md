@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0 — 2026-12-23
+
+### Chrome Sidebar & Processed Suspect Auto-Fill
+- Migrated extension UI from the injected Shadow DOM drawer and popup to Chrome's native **Side Panel (`chrome.sidePanel`)**, with toolbar icon toggle, `Alt+Shift+K`, and lightweight closed-shadow toast notifications on MDT.
+- Made the inline MDT bar compact and removed the inline language dropdown.
+- Added automatic **`Processed Suspect :`** filling from the iMe MDT **Criminals** section (`<Suspect Name> - Processed by #XXX Officer/Deputy Name`), with smart deduplication preserving existing manually filled entries, 1-click inline `+ Suspects (N)`, optional auto-fill during `Auto-Complete`, and an interactive suspect checklist in the Chrome Sidebar.
+
 ## 1.1.0 — 2026-12-23
 
 ### Security Hardening

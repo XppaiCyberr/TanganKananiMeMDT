@@ -72,17 +72,16 @@
 		return Boolean(settings.hasApiKeys || (Array.isArray(settings.keys) && settings.keys.length > 0));
 	}
 
-	function buildProcessedSuspectLinesFromPage(templateMeta = null) {
-		const { criminals, loggedInOfficer } = MdtDom.readCriminalsFromPage();
+	function buildProcessedSuspectLinesFromPage() {
+		const { criminals } = MdtDom.readCriminalsFromPage();
 		if (!criminals.length) return [];
-		const officerLabel = Parser.formatProcessedByLabel(currentSettings.officerProfile, loggedInOfficer, templateMeta || {});
-		return Parser.formatProcessedSuspectLines(criminals, officerLabel);
+		return Parser.formatProcessedSuspectLines(criminals, Parser.DEFAULT_PROCESSED_BY);
 	}
 
-	function attachAutoProcessedSuspects(sections, templateMeta = null) {
+	function attachAutoProcessedSuspects(sections) {
 		if (!sections || currentSettings.autoFillProcessedSuspects === false) return sections;
 		if (Array.isArray(sections.processedSuspects) && sections.processedSuspects.length) return sections;
-		const lines = buildProcessedSuspectLinesFromPage(templateMeta);
+		const lines = buildProcessedSuspectLinesFromPage();
 		if (!lines.length) return sections;
 		return { ...sections, processedSuspects: lines };
 	}
@@ -93,25 +92,23 @@
 			showInvalidatedToast();
 			return;
 		}
-		const { criminals, loggedInOfficer } = MdtDom.readCriminalsFromPage();
+		const { criminals } = MdtDom.readCriminalsFromPage();
 		if (!criminals.length) {
 			toast.showToast(tr('toastNoCriminals'), 'err', [], 3500);
 			return;
 		}
-		const pulled = await MdtDom.readNarrativeFromPage().catch(() => null);
-		const officerLabel = Parser.formatProcessedByLabel(currentSettings.officerProfile, loggedInOfficer, pulled?.templateMeta || {});
-		const lines = Parser.formatProcessedSuspectLines(criminals, officerLabel);
+		const lines = Parser.formatProcessedSuspectLines(criminals, Parser.DEFAULT_PROCESSED_BY);
 		try {
 			const res = await MdtDom.applyProcessedSuspectsToMdt(lines, currentSettings);
 			flashAppliedFeedback();
 			refreshInlineBarContext();
 			broadcastSidePanelSync({ canUndo: res.canUndo });
-			const needsBadgeHint = officerLabel.startsWith('#XXX');
-			const actions = [{ label: tr('inlineUndo'), danger: true, onClick: () => handleUndoMdt() }];
-			if (needsBadgeHint) {
-				actions.push({ label: tr('officerProfileTitle').split(' ')[0] + ' Profile', onClick: () => { toast.hideToast(); openSidePanel('settings'); } });
-			}
-			toast.showToast(`${tr('toastSuspectsFilled')} (${lines.length})`, 'ok', actions, 7000);
+			toast.showToast(
+				`${tr('toastSuspectsFilled')} (${lines.length})`,
+				'ok',
+				[{ label: tr('inlineUndo'), danger: true, onClick: () => handleUndoMdt() }],
+				7000
+			);
 		} catch (err) {
 			toast.showToast(`Gagal mengisi Processed Suspect: ${err?.message || err}`, 'err', [], 5000);
 		}
@@ -877,18 +874,9 @@
 		}
 
 		if (msg.type === 'MDT_READ_CRIMINALS') {
-			MdtDom.readNarrativeFromPage()
-				.catch(() => null)
-				.then((pulled) => {
-					const data = MdtDom.readCriminalsFromPage();
-					const defaultProcessedBy = Parser.formatProcessedByLabel(
-						currentSettings.officerProfile,
-						data.loggedInOfficer,
-						pulled?.templateMeta || {}
-					);
-					sendResponse({ ok: true, ...data, defaultProcessedBy });
-				});
-			return true;
+			const data = MdtDom.readCriminalsFromPage();
+			sendResponse({ ok: true, ...data, defaultProcessedBy: Parser.DEFAULT_PROCESSED_BY });
+			return false;
 		}
 
 		if (msg.type === 'MDT_APPLY_SUSPECTS') {

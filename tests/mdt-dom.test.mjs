@@ -860,7 +860,7 @@ test('readCriminalsFromPage and applyProcessedSuspectsViaDomFallback match live 
 		]
 	);
 
-	const lines = Parser.formatProcessedSuspectLines(scraped.criminals, '#4021 Deputy Mat Anee');
+	const lines = Parser.formatProcessedSuspectLines(scraped.criminals);
 	await MdtDom.applyProcessedSuspectsViaDomFallback(editorEl, lines, { useClipboard: true });
 
 	assert.deepEqual(dom.editorToLines(editorEl), [
@@ -868,8 +868,8 @@ test('readCriminalsFromPage and applyProcessedSuspectsViaDomFallback match live 
 		'Patrol summary.',
 		'',
 		'Processed Suspect :',
-		'ParagaS JagindaS - Processed by #4021 Deputy Mat Anee',
-		'Bido Saputra - Processed by #4021 Deputy Mat Anee',
+		'ParagaS JagindaS - Processed by #XXX Officer/Deputy Name',
+		'Bido Saputra - Processed by #XXX Officer/Deputy Name',
 		'',
 		'Approval by Supervisor :',
 		''

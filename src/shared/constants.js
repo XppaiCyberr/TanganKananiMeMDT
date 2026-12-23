@@ -8,7 +8,7 @@
 	'use strict';
 
 	const APP_NAME = 'Tangan Kanan XPP';
-	const APP_VERSION = '1.1.0-ext';
+	const APP_VERSION = '1.2.0-ext';
 	const DEFAULT_PROVIDER = 'openrouter';
 	const OPENROUTER_MODEL = 'google/gemma-4-31b-it';
 	const GROQ_MODEL = 'qwen/qwen3.8-27b';

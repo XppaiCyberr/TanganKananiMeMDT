@@ -447,43 +447,15 @@
 		return rawName.trim().toLowerCase().replace(/\s+/g, ' ');
 	}
 
-	function formatProcessedByLabel(officerProfile = {}, domOfficerName = '', templateMeta = {}) {
-		const prof = officerProfile && typeof officerProfile === 'object' ? officerProfile : {};
-		const firstResp = normalizeLineText(templateMeta?.firstResponder || '');
+	const DEFAULT_PROCESSED_BY = '#XXX Officer/Deputy Name';
 
-		let badge = normalizeLineText(prof.badge || '');
-		if (!badge && firstResp) {
-			const bm = firstResp.match(/#([0-9]{1,6})\b/);
-			if (bm && !/^0+$/.test(bm[1])) {
-				badge = `#${bm[1]}`;
-			}
-		}
-		if (badge) {
-			if (!badge.startsWith('#')) badge = `#${badge}`;
-		} else {
-			badge = '#XXX';
-		}
-
-		let rank = normalizeLineText(prof.rank || '');
-		if (!rank && firstResp) {
-			const rm = firstResp.match(/\b(Chief|Assistant Chief|Commander|Captain|Capt\.?|Lieutenant|Lt\.?|Sergeant|Sgt\.?|Corporal|Cpl\.?|Senior Deputy|Deputy|Senior Officer|Officer|Trooper|Cadet|Detective|Det\.?)\b/i);
-			if (rm) rank = rm[1];
-		}
-
-		let name = normalizeLineText(prof.name || '') || normalizeLineText(domOfficerName || '');
-		if (!name && firstResp) {
-			const stripped = firstResp.replace(/#[0-9]+\s*/g, '').replace(rank ? new RegExp(`^${rank.replace('.', '\\.')}\\s*`, 'i') : /^$/, '').trim();
-			if (stripped && !/^officer\/deputy\s+name$/i.test(stripped)) {
-				name = stripped;
-			}
-		}
-		if (!name) name = 'Officer/Deputy Name';
-
-		return [badge, rank, name].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+	function formatProcessedByLabel(customLabel = '') {
+		const cleaned = normalizeLineText(typeof customLabel === 'string' ? customLabel : '');
+		return cleaned || DEFAULT_PROCESSED_BY;
 	}
 
-	function formatProcessedSuspectLines(suspectNames, officerLabel) {
-		const officer = normalizeLineText(officerLabel || '') || '#XXX Officer/Deputy Name';
+	function formatProcessedSuspectLines(suspectNames, officerLabel = DEFAULT_PROCESSED_BY) {
+		const officer = formatProcessedByLabel(officerLabel);
 		const seen = new Set();
 		const out = [];
 		for (const item of (Array.isArray(suspectNames) ? suspectNames : [])) {
@@ -969,6 +941,7 @@
 		isProcessedSuspectHeader,
 		isApprovalHeader,
 		isProcessedSuspectPlaceholder,
+		DEFAULT_PROCESSED_BY,
 		formatProcessedByLabel,
 		formatProcessedSuspectLines,
 		mergeProcessedSuspectLines,
