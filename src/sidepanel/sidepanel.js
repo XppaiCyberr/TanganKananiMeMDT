@@ -119,11 +119,13 @@
 		optAutoJoin: $('spOptAutoJoin'),
 		optStreamEdit: $('spOptStreamEdit'),
 		optAutoFillSuspects: $('spOptAutoFillSuspects'),
+		optCompactPrompt: $('spOptCompactPrompt'),
 		optAutoLeave: $('spOptAutoLeave'),
 		optStrictMin: $('spOptStrictMin'),
 		setAutoJoin: $('spSetAutoJoin'),
 		setStreamEdit: $('spSetStreamEdit'),
 		setAutoFillSuspects: $('spSetAutoFillSuspects'),
+		setCompactPrompt: $('spSetCompactPrompt'),
 		setAutoLeave: $('spSetAutoLeave'),
 		setStrictMin: $('spSetStrictMin'),
 		saveSettingsBtn: $('spSaveSettingsBtn'),
@@ -342,7 +344,7 @@
 		} else {
 			const userTok = Math.ceil(inputText.length / 4);
 			const estLang = el.langSelect.value === 'auto' ? state.settings.uiLang : el.langSelect.value;
-			const overhead = Client.computePromptOverhead(state.promptOverhead, estLang);
+			const overhead = Client.computePromptOverhead(state.promptOverhead, estLang, state.settings.compactPrompt !== false);
 			const estIn = overhead + userTok;
 			const estOut = Math.max(280, Math.round(userTok * 2.5));
 			const usd = (estIn / 1e6) * pricing.input + (estOut / 1e6) * pricing.output;
@@ -445,6 +447,7 @@
 		el.optAutoJoin.textContent = tr('optAutoJoin');
 		el.optStreamEdit.textContent = tr('optStreamEdit');
 		el.optAutoFillSuspects.textContent = tr('optAutoFillSuspects');
+		el.optCompactPrompt.textContent = tr('optCompactPrompt');
 		el.optAutoLeave.textContent = tr('optAutoLeave');
 		el.optStrictMin.textContent = tr('optStrictMin');
 		el.suspectsTitle.textContent = tr('suspectsTitle');
@@ -1393,6 +1396,7 @@
 			el.setAutoJoin.checked = state.settings.autoJoinEditor !== false;
 			el.setStreamEdit.checked = state.settings.streamEditToMdt !== false;
 			el.setAutoFillSuspects.checked = state.settings.autoFillProcessedSuspects !== false;
+			el.setCompactPrompt.checked = state.settings.compactPrompt !== false;
 			el.setAutoLeave.checked = Boolean(state.settings.autoLeaveAfterApply);
 			el.setStrictMin.checked = Boolean(state.settings.strictMinWords);
 			const op = state.settings.officerProfile || {};
@@ -1629,7 +1633,7 @@
 		Client.sendBg({ type: 'SAVE_SETTINGS', settings: { uiLang: state.settings.uiLang } });
 	});
 	for (const inputEl of [
-		el.setAutoJoin, el.setStreamEdit, el.setAutoFillSuspects, el.setAutoLeave, el.setStrictMin,
+		el.setAutoJoin, el.setStreamEdit, el.setAutoFillSuspects, el.setCompactPrompt, el.setAutoLeave, el.setStrictMin,
 		el.profRank, el.profName, el.profBadge, el.profCallsign, el.profDept
 	]) {
 		inputEl.addEventListener('input', () => setSettingsDirty(true));
@@ -1680,6 +1684,7 @@
 			autoJoinEditor: el.setAutoJoin.checked,
 			streamEditToMdt: el.setStreamEdit.checked,
 			autoFillProcessedSuspects: el.setAutoFillSuspects.checked,
+			compactPrompt: el.setCompactPrompt.checked,
 			autoLeaveAfterApply: el.setAutoLeave.checked,
 			strictMinWords: el.setStrictMin.checked,
 			model: el.modelSelect.value,

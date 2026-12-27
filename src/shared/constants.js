@@ -8,7 +8,7 @@
 	'use strict';
 
 	const APP_NAME = 'Tangan Kanan MDT';
-	const APP_VERSION = '1.3.0-ext';
+	const APP_VERSION = '1.3.1-ext';
 	const DONATE_URL = 'https://bagibagi.co/xppaicyberr';
 	const DEFAULT_PROVIDER = 'openrouter';
 	const OPENROUTER_MODEL = 'google/gemma-4-31b-it';
@@ -42,6 +42,7 @@
 		autoApplyOnGenerate: true,
 		streamEditToMdt: true,
 		autoFillProcessedSuspects: true,
+		compactPrompt: true,
 		strictMinWords: false,
 		autoLeaveAfterApply: false,
 		drawerDocked: true,

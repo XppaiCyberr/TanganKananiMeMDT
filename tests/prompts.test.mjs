@@ -87,3 +87,19 @@ test('Reasonable Suspicion and Probable Cause prompts and few-shots stay concise
 		}
 	}
 });
+
+test('compactPrompt mode uses 1 few-shot and cuts fixed prompt token overhead significantly', () => {
+	const overhead = Prompts.getPromptTokenOverhead();
+	for (const lang of ['en', 'id']) {
+		const fullMsgs = Prompts.buildChatMessages('patrol note', lang, null, { compactPrompt: false });
+		const compactMsgs = Prompts.buildChatMessages('patrol note', lang, null, { compactPrompt: true });
+		assert.equal(fullMsgs.length, 6);
+		assert.equal(compactMsgs.length, 4);
+		assert.match(compactMsgs[0].content, /1.{1,3}2/);
+		assert.match(compactMsgs[0].content, /never invent|jangan mengarang/i);
+		assert.ok(
+			overhead.compact[lang] < overhead[lang] * 0.65,
+			`Expected compact ${lang} overhead (${overhead.compact[lang]}) < 65% of full (${overhead[lang]})`
+		);
+	}
+});

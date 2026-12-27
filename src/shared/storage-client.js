@@ -88,10 +88,13 @@
 		return `${sec}s · ${pricing?.label || model}`;
 	}
 
-	function computePromptOverhead(promptOverhead, lang) {
-		const fallback = 2400;
+	function computePromptOverhead(promptOverhead, lang, compact = false) {
+		const fallback = compact ? 1100 : 2150;
 		if (!promptOverhead || typeof promptOverhead !== 'object') return fallback;
 		const resolvedLang = lang === 'id' ? 'id' : 'en';
+		if (compact) {
+			return Number(promptOverhead.compact?.[resolvedLang]) || fallback;
+		}
 		return Number(promptOverhead[resolvedLang]) || fallback;
 	}
 
@@ -184,6 +187,7 @@
 			optAutoJoin: 'Otomatis klik "Join Editor" saat Read-only',
 			optStreamEdit: 'Stream hasil secara live ke MDT saat generate',
 			optAutoFillSuspects: 'Otomatis isi Processed Suspect dari bagian Criminals saat Auto-Complete',
+			optCompactPrompt: 'Mode prompt hemat token (~60% lebih hemat input token, 1 contoh few-shot)',
 			optAutoLeave: 'Otomatis klik "Leave" setelah mengisi laporan',
 			optStrictMin: 'Wajib minimal 80 kata sebelum generate',
 			suspectsTitle: 'Processed Suspect (dari Criminals)',
@@ -339,6 +343,7 @@
 			optAutoJoin: 'Auto-click "Join Editor" when Read-only',
 			optStreamEdit: 'Stream edits live into MDT while generating',
 			optAutoFillSuspects: 'Auto-fill Processed Suspect from Criminals during Auto-Complete',
+			optCompactPrompt: 'Token-saving compact prompt (~60% fewer input tokens, 1 few-shot example)',
 			optAutoLeave: 'Auto-click "Leave" after applying report',
 			optStrictMin: 'Enforce strict 80-word minimum before generating',
 			suspectsTitle: 'Processed Suspect (from Criminals)',

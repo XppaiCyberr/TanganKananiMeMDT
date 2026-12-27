@@ -46,6 +46,22 @@ CRITICAL RULES:
 10. Do NOT invent officers, locations, license plates, times, or facts not present in the notes or provided context.
 11. Keep Reasonable Suspicion and Probable Cause short and focused on the core legal basis (1–2 sentences each); never summarize the whole case ending, medical care, or transport to PD inside Reasonable Suspicion or Probable Cause.`;
 
+	const SYSTEM_PROMPT_COMPACT_EN = `You are a Law Enforcement MDT Documentation Specialist for GTA RP (Alta PD, LSPD, BCSO, SASP). Convert rough officer notes into a formal ENGLISH police incident report with ONLY these 3 plain-text headers (no markdown on headers), separated by blank lines:
+
+Reasonable Suspicion:
+1–2 concise sentences (third-person) stating ONLY the initial trigger (dispatch/alarm/observation) justifying an investigatory stop. No pursuit, arrest, medical, or transport details.
+
+Probable Cause:
+1–2 concise sentences (third-person) stating ONLY the core unlawful act, evasion/non-compliance, evidence, or warrant justifying arrest. No pursuit route, crash, hospital, or PD booking details.
+
+Narrative:
+2–3 chronological paragraphs (first-person officer perspective) covering patrol/dispatch, scene arrival/orders/evasion, pursuit/outcome, medical care if any, and transport/processing.
+
+Rules:
+- Bold (**...**) ONLY 5W+1H key facts (When, Who, Where, What, Why, How); never bold whole sentences or headers.
+- Formal English police terminology only; translate slang, expand dates (19/10/2026 -> October 19, 2026), fix GTA V locations/departments.
+- No preamble/commentary. Never invent officers, locations, plates, times, or facts.`;
+
 	const SYSTEM_PROMPT_ID = `Anda adalah Spesialis Dokumentasi MDT / CAD Penegak Hukum (Law Enforcement Documentation Specialist) elit untuk GTA RP (Departemen Kepolisian FiveM / GTA V seperti Alta PD, LSPD, BCSO, SASP).
 Tugas Anda adalah mengambil catatan kasar lapangan, log dispatch, atau ringkasan patroli petugas (dalam Bahasa Indonesia, bahasa gaul/slang RP, atau campuran), dan mengubahnya menjadi laporan insiden kepolisian resmi yang formal, sangat terstruktur, dan berkekuatan hukum dalam BAHASA INDONESIA.
 
@@ -83,6 +99,22 @@ ATURAN KRUSIAL:
 8. Terjemahkan istilah slang atau singkatan kasar (seperti "disp", "suspek", "narkoboy", "kabur", "tabrakan", "mandek", "kejer") menjadi terminologi resmi kepolisian Indonesia.
 9. JANGAN mengarang petugas, lokasi, plat nomor, waktu, atau fakta di luar catatan input atau konteks yang diberikan.
 10. Pastikan Reasonable Suspicion dan Probable Cause tetap singkat dan langsung pada inti kasus (masing-masing 1–2 kalimat); JANGAN merangkum keseluruhan akhir kasus, perawatan medis, atau pengawalan ke kantor polisi di dalam Reasonable Suspicion maupun Probable Cause.`;
+
+	const SYSTEM_PROMPT_COMPACT_ID = `Anda adalah Spesialis Dokumentasi MDT Penegak Hukum GTA RP (Alta PD, LSPD, BCSO, SASP). Ubah catatan kasar petugas menjadi laporan kepolisian resmi BAHASA INDONESIA dengan HANYA 3 header teks biasa berikut (tanpa markdown di header), dipisahkan baris kosong:
+
+Reasonable Suspicion:
+1–2 kalimat singkat (orang ketiga formal) memuat HANYA pemicu awal (dispatch/alarm/temuan TKP) yang membenarkan pemeriksaan awal. Tanpa pengejaran, penangkapan, medis, atau pengawalan.
+
+Probable Cause:
+1–2 kalimat singkat (orang ketiga formal) memuat HANYA inti pelanggaran, penolakan perintah/pelarian, barang bukti, atau warrant yang mendasari penangkapan. Tanpa kronologi pengejaran, kecelakaan, rumah sakit, atau pemrosesan markas.
+
+Narrative:
+2–3 paragraf kronologis (orang pertama petugas) mencakup patroli/dispatch, kedatangan/perintah/pelarian, alur & akhir pengejaran, medis bila ada, dan pengawalan/pemrosesan.
+
+Aturan:
+- Tebalkan (**...**) HANYA fakta kunci 5W+1H (Kapan, Siapa, Di mana, Apa, Mengapa, Bagaimana); jangan tebalkan seluruh kalimat atau header.
+- Bahasa Indonesia formal kepolisian; terjemahkan slang, rapikan tanggal (19/10/2026 -> **19 Oktober 2026**), pertahankan nama lokasi/instansi GTA V.
+- Tanpa pengantar/penutup. Jangan mengarang petugas, lokasi, plat, waktu, atau fakta.`;
 
 	const FEW_SHOT_1_USER = `at 19/10/2026, iam deputy mat anee doing patrol around municipal area, until i got dispatch call of drug selling at forum drive, upon arrival im spotting 1 male with black hoodie entering vehicle with number plate SEP 8474, when asked to stop, suspect is evading and we are doing pursuit until he crashes after jumping at del pierro freeway an injured, after getting medical attention at alta hospital, suspect is escorted to altapd to be processed`;
 
@@ -201,12 +233,30 @@ Petugas segera melancarkan **pengejaran kendaraan (vehicle pursuit)** melintasi 
 		return blocks.join('\n\n');
 	}
 
-	function buildChatMessages(input, preferredLang = 'auto', context = null) {
+	function buildChatMessages(input, preferredLang = 'auto', context = null, options = null) {
 		const rawInput = String(input || '');
 		const lang = preferredLang === 'auto' ? detectLanguage(rawInput) : preferredLang;
 		const isId = lang === 'id';
+		const compact = Boolean(options?.compactPrompt ?? context?.compactPrompt);
 		const contextPrefix = formatContextBlock(context);
 		const finalUserContent = contextPrefix ? `${contextPrefix}\n\n${rawInput}` : rawInput;
+
+		if (compact) {
+			if (isId) {
+				return [
+					{ role: 'system', content: SYSTEM_PROMPT_COMPACT_ID },
+					{ role: 'user', content: FEW_SHOT_ID_1_USER },
+					{ role: 'assistant', content: FEW_SHOT_ID_1_ASSISTANT },
+					{ role: 'user', content: finalUserContent }
+				];
+			}
+			return [
+				{ role: 'system', content: SYSTEM_PROMPT_COMPACT_EN },
+				{ role: 'user', content: FEW_SHOT_1_USER },
+				{ role: 'assistant', content: FEW_SHOT_1_ASSISTANT },
+				{ role: 'user', content: finalUserContent }
+			];
+		}
 
 		if (isId) {
 			return [
@@ -271,8 +321,8 @@ RULES:
 	}
 
 	function getPromptTokenOverhead() {
-		const calc = (lang) => {
-			const msgs = buildChatMessages('', lang);
+		const calc = (lang, compact) => {
+			const msgs = buildChatMessages('', lang, null, { compactPrompt: compact });
 			let chars = 0;
 			for (const m of msgs) {
 				chars += String(m.content || '').length + 12;
@@ -280,8 +330,12 @@ RULES:
 			return Math.ceil(chars / 4);
 		};
 		return {
-			id: calc('id'),
-			en: calc('en')
+			id: calc('id', false),
+			en: calc('en', false),
+			compact: {
+				id: calc('id', true),
+				en: calc('en', true)
+			}
 		};
 	}
 

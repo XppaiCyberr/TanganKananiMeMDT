@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1 — 2026-12-28
+
+### Token-Saving Compact Prompt Toggle
+- Added a toggleable **Compact Prompt** mode (`compactPrompt`, enabled by default) in **Side Panel Settings** and **Full Options**, cutting fixed input prompt overhead by **~62–64%** (~752 tok EN / ~841 tok ID using tightened rules + 1 few-shot example) while preserving concise 1–2 sentence RS/PC formatting, 5W+1H bolding, and anti-hallucination rules.
+- Updated the Editor's live cost estimator to dynamically reflect Compact vs Full prompt overhead.
+
 ## 1.3.0 — 2026-12-28
 
 ### Tangan Kanan MDT Rebrand, UI/UX Pro Max & Streamlined Architecture

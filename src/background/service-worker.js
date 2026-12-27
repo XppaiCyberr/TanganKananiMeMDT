@@ -520,6 +520,8 @@ chrome.runtime.onConnect.addListener(port => {
 			const messages = buildChatMessages(rawInput, lang, {
 				officerProfile: settings.officerProfile,
 				templateMeta: msg.templateMeta || null
+			}, {
+				compactPrompt: settings.compactPrompt !== false
 			});
 			const result = await runDirectMessages({
 				messages,

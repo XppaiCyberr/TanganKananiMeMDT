@@ -62,6 +62,7 @@ test('sanitizeSettingsForContent removes all raw API keys while preserving maske
 	assert.equal(sanitized.keys[1].cooldownReason, 'rate-limited');
 	assert.equal('phpProxyHost' in sanitized, false);
 	assert.equal('executionMode' in sanitized, false);
+	assert.equal(sanitized.compactPrompt, true);
 });
 
 test('resolveActiveKeyIndex keeps the same active key when an earlier key is removed', () => {
