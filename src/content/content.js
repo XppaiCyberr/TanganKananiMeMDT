@@ -17,7 +17,6 @@
 	let currentSettings = {
 		...Constants.DEFAULT_SETTINGS,
 		hasApiKeys: false,
-		hasPhpProxy: false,
 		keyCount: 0,
 		keys: []
 	};
@@ -66,9 +65,6 @@
 	}
 
 	function hasProviderConfigured(settings = currentSettings) {
-		if (settings.executionMode === 'php-proxy') {
-			return Boolean(settings.hasPhpProxy);
-		}
 		return Boolean(settings.hasApiKeys || (Array.isArray(settings.keys) && settings.keys.length > 0));
 	}
 
@@ -119,7 +115,6 @@
 		if (!inlineBarRef || !inlineBarRef.isConnected) return;
 		const autoBtn = inlineBarRef.querySelector('[data-tk-action="auto"]');
 		const suspectsBtn = inlineBarRef.querySelector('[data-tk-action="suspects"]');
-		const dot = inlineBarRef.querySelector('.tk-mdt-dot');
 		const undoBtn = inlineBarRef.querySelector('[data-tk-action="undo"]');
 		const badge = inlineBarRef.querySelector('[data-tk-role="badge"]');
 
@@ -131,10 +126,6 @@
 			if (lbl) lbl.textContent = busy ? tr('inlineStop') : tr('inlineAutoComplete');
 		}
 		if (suspectsBtn) suspectsBtn.disabled = busy;
-		if (dot) {
-			dot.classList.toggle('busy', busy);
-			dot.classList.toggle('warn', !busy && !hasProviderConfigured());
-		}
 		if (undoBtn) {
 			undoBtn.hidden = !MdtDom.hasUndoSnapshot();
 			undoBtn.textContent = tr('inlineUndo');
@@ -171,10 +162,10 @@
 	function refreshInlineBarContext() {
 		if (!inlineBarRef || !inlineBarRef.isConnected || isBusy) return;
 		const badge = inlineBarRef.querySelector('[data-tk-role="badge"]');
-		const dot = inlineBarRef.querySelector('.tk-mdt-dot');
 		const suspectsBtn = inlineBarRef.querySelector('[data-tk-action="suspects"]');
 		const undoBtn = inlineBarRef.querySelector('[data-tk-action="undo"]');
 		const panelBtn = inlineBarRef.querySelector('[data-tk-action="panel"]');
+		const supportBtn = inlineBarRef.querySelector('[data-tk-action="support"]');
 		const autoBtnLbl = inlineBarRef.querySelector('[data-tk-action="auto"] .tk-btn-label');
 
 		if (suspectsBtn) {
@@ -187,23 +178,29 @@
 			undoBtn.textContent = tr('inlineUndo');
 		}
 		if (panelBtn) panelBtn.textContent = tr('inlinePanel');
+		if (supportBtn) {
+			const lbl = supportBtn.querySelector('.tk-btn-label');
+			if (lbl) lbl.textContent = tr('supportLabel');
+			supportBtn.title = tr('supportTitle');
+			supportBtn.setAttribute('aria-label', tr('supportTitle'));
+		}
 		if (autoBtnLbl) autoBtnLbl.textContent = tr('inlineAutoComplete');
 
 		const configured = hasProviderConfigured();
-		if (dot) {
-			dot.classList.remove('busy');
-			dot.classList.toggle('warn', !configured);
-		}
 		if (!badge) return;
 
 		if (!configured) {
-			badge.textContent = `⚠ ${tr('inlineNeedKey')}`;
+			badge.innerHTML = `<svg class="tk-mdt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span>${Parser.escHtml(tr('inlineNeedKey'))}</span>`;
 			badge.className = 'tk-mdt-badge warn';
 			badge.dataset.tkAction = 'setup-key';
+			badge.setAttribute('role', 'button');
+			badge.setAttribute('tabindex', '0');
 			return;
 		}
 
 		delete badge.dataset.tkAction;
+		badge.removeAttribute('role');
+		badge.removeAttribute('tabindex');
 		const ctx = MdtDom.findActiveDescriptionCard();
 		if (!ctx?.editorEl) {
 			badge.textContent = tr('ready');
@@ -213,15 +210,10 @@
 		attachEditorWatcher(ctx.editorEl);
 		const rawText = String(ctx.editorEl.innerText || ctx.editorEl.textContent || '');
 		const extracted = Parser.extractNarrativeNotes(rawText);
-		const words = Client.countWords(
-			[extracted.narrativeText, ...(extracted.tacNotes || []).map(t => t.text)].filter(Boolean).join(' ')
-		);
+		const words = Client.countWords(extracted.narrativeText);
 		if (!words) {
 			badge.textContent = tr('inlineEmpty');
 			badge.className = 'tk-mdt-badge';
-		} else if (extracted.tacNotes?.length) {
-			badge.textContent = `90 · ${extracted.tacNotes.length} TAC · ${words}w`;
-			badge.className = 'tk-mdt-badge ok';
 		} else {
 			badge.textContent = `${words}w · ${tr('ready')}`;
 			badge.className = 'tk-mdt-badge ok';
@@ -259,10 +251,6 @@
 
 	function deriveStreamStage(partial) {
 		if (!partial) return 'Thinking...';
-		if (partial.tacs?.length) {
-			const last = partial.tacs[partial.tacs.length - 1];
-			return `POV TAC-${last.num}...`;
-		}
 		if (partial.narrative) return 'Narrative...';
 		if (partial.pc) return 'Probable Cause...';
 		if (partial.rs) return 'Reasonable Suspicion...';
@@ -368,15 +356,9 @@
 			showInvalidatedToast();
 			return;
 		}
-		if (currentSettings.executionMode === 'direct' && !hasProviderConfigured()) {
+		if (!hasProviderConfigured()) {
 			toast.showToast(tr('toastNoKey'), 'err', [
 				{ label: tr('toastSetupKey'), primary: true, onClick: () => { toast.hideToast(); openSidePanel('settings'); } }
-			]);
-			return;
-		}
-		if (currentSettings.executionMode === 'php-proxy' && !currentSettings.hasPhpProxy) {
-			toast.showToast(tr('toastNoProxy'), 'err', [
-				{ label: tr('toastOpenSettings'), primary: true, onClick: () => { toast.hideToast(); openSidePanel('settings'); } }
 			]);
 			return;
 		}
@@ -411,10 +393,7 @@
 		setInlineBusy(true, streamSession ? 'Joining...' : 'Connecting...');
 
 		broadcastSidePanelSync({
-			reportMode: params.reportMode,
-			standardInput: params.reportMode === 'standard' ? params.mainInput : '',
-			mainInput: params.reportMode === '90' ? params.mainInput : '',
-			tacs: params.tacs || [],
+			standardInput: params.input || '',
 			baselineSections: params.baselineSections || null,
 			sections: { rs: '', pc: '', narrative: '', tacs: [], raw: '' },
 			isStreaming: true,
@@ -436,7 +415,6 @@
 		);
 
 		activePort = port;
-		const tacHints = Array.isArray(params.tacs) ? params.tacs : [];
 		let usedModel = params.model || currentSettings.model;
 
 		const cleanup = () => {
@@ -471,7 +449,7 @@
 				if (msg.model) usedModel = msg.model;
 				if (typeof msg.delta === 'string') streamedOutput += msg.delta;
 				else if (typeof msg.fullOutput === 'string') streamedOutput = msg.fullOutput;
-				const partial = Parser.parseUnifiedToSections(streamedOutput, true, tacHints);
+				const partial = Parser.parseUnifiedToSections(streamedOutput, true);
 				setInlineStage(deriveStreamStage(partial));
 				if (Parser.hasAnySection(partial)) {
 					streamSession?.push(partial);
@@ -483,7 +461,7 @@
 				if (activeStreamSession === streamSession) activeStreamSession = null;
 				const finalModel = msg.model || usedModel;
 				const finalRaw = typeof msg.fullOutput === 'string' ? msg.fullOutput : streamedOutput;
-				const parsed = Parser.parseUnifiedToSections(finalRaw, false, tacHints);
+				const parsed = Parser.parseUnifiedToSections(finalRaw, false);
 				const hasValid = Parser.hasAnySection(parsed);
 				const truncated = Boolean(msg.truncated);
 				const usageSummary = Client.formatUsageText(finalModel, msg.usage, startTime);
@@ -572,9 +550,6 @@
 			port.postMessage({
 				type: 'START',
 				input: params.input,
-				reportMode: params.reportMode || 'standard',
-				mainInput: params.mainInput || '',
-				tacs: tacHints,
 				model: params.model || currentSettings.model,
 				lang: params.lang || currentSettings.lang,
 				incidentId: meta?.incidentId || '',
@@ -604,30 +579,13 @@
 		});
 		if (!matchingHist) return null;
 		return {
-			reportMode: matchingHist.reportMode === '90' ? '90' : 'standard',
 			rawInput: matchingHist.input || ''
 		};
 	}
 
 	function launchInlineWithPulled(pulled, effectiveLang) {
-		if (pulled.tacNotes && pulled.tacNotes.length > 0) {
-			startInlineGeneration({
-				input: [pulled.narrativeText, ...pulled.tacNotes.map(t => t.text)].join('\n\n'),
-				reportMode: '90',
-				mainInput: pulled.narrativeText,
-				tacs: pulled.tacNotes,
-				model: currentSettings.model,
-				lang: effectiveLang,
-				baselineSections: pulled.existingSections || null,
-				templateMeta: pulled.templateMeta || null
-			});
-			return;
-		}
 		startInlineGeneration({
 			input: pulled.narrativeText,
-			reportMode: 'standard',
-			mainInput: pulled.narrativeText,
-			tacs: [],
 			model: currentSettings.model,
 			lang: effectiveLang,
 			baselineSections: pulled.existingSections || null,
@@ -671,16 +629,7 @@
 						primary: true,
 						onClick: () => {
 							toast.hideToast();
-							if (priorOriginal.reportMode === '90') {
-								const rawIn = priorOriginal.rawInput;
-								const mainM = rawIn.match(/\[MAIN SCENE \/ ROBBERY NOTES\]\s*([\s\S]*?)(?=\n\s*\[POV TAC-\d+ NOTES\]|$)/i);
-								const tacMatches = [...rawIn.matchAll(/\[POV TAC-(\d+) NOTES\]\s*([\s\S]*?)(?=\n\s*\[POV TAC-\d+ NOTES\]|$)/gi)];
-								const mainTxt = mainM ? mainM[1].trim() : rawIn;
-								const tacNotes = tacMatches.map((m, idx) => ({ num: parseInt(m[1], 10) || (idx + 1), text: m[2].trim() }));
-								launchInlineWithPulled({ ...pulled, narrativeText: mainTxt, tacNotes }, effectiveLang);
-							} else {
-								launchInlineWithPulled({ ...pulled, narrativeText: priorOriginal.rawInput, tacNotes: [] }, effectiveLang);
-							}
+							launchInlineWithPulled({ ...pulled, narrativeText: priorOriginal.rawInput }, effectiveLang);
 						}
 					},
 					{
@@ -742,14 +691,21 @@
 
 		const brand = document.createElement('span');
 		brand.className = 'tk-mdt-inline-brand';
-		brand.innerHTML = '<span class="tk-mdt-dot"></span><span>Tangan Kanan XPP</span>';
+		brand.textContent = 'Tangan Kanan MDT';
 
 		const badge = document.createElement('span');
 		badge.className = 'tk-mdt-badge';
 		badge.dataset.tkRole = 'badge';
+		badge.setAttribute('aria-live', 'polite');
 		badge.textContent = tr('ready');
 		badge.addEventListener('click', () => {
 			if (badge.dataset.tkAction === 'setup-key') {
+				openSidePanel('settings');
+			}
+		});
+		badge.addEventListener('keydown', (e) => {
+			if (badge.dataset.tkAction === 'setup-key' && (e.key === 'Enter' || e.key === ' ')) {
+				e.preventDefault();
 				openSidePanel('settings');
 			}
 		});
@@ -791,13 +747,24 @@
 		panelBtn.className = 'tk-mdt-btn';
 		panelBtn.dataset.tkAction = 'panel';
 		panelBtn.textContent = tr('inlinePanel');
-		panelBtn.title = 'Buka Sidebar Tangan Kanan XPP (Alt+Shift+K)';
+		panelBtn.title = 'Buka Sidebar Tangan Kanan MDT (Alt+Shift+K)';
 		panelBtn.addEventListener('click', () => openSidePanel('editor'));
+
+		const supportLink = document.createElement('a');
+		supportLink.className = 'tk-mdt-btn tk-mdt-btn-support';
+		supportLink.dataset.tkAction = 'support';
+		supportLink.href = Constants.DONATE_URL || 'https://bagibagi.co/xppaicyberr';
+		supportLink.target = '_blank';
+		supportLink.rel = 'noopener noreferrer';
+		supportLink.title = tr('supportTitle');
+		supportLink.setAttribute('aria-label', tr('supportTitle'));
+		supportLink.innerHTML = `<svg class="tk-mdt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg><span class="tk-btn-label">${Parser.escHtml(tr('supportLabel'))}</span>`;
 
 		actions.appendChild(autoBtn);
 		actions.appendChild(suspectsBtn);
 		actions.appendChild(undoBtn);
 		actions.appendChild(panelBtn);
+		actions.appendChild(supportLink);
 
 		bar.appendChild(left);
 		bar.appendChild(actions);

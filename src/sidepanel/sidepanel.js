@@ -9,6 +9,15 @@
 
 	const $ = (id) => document.getElementById(id);
 
+	const ICONS = {
+		check: '<svg class="tk-ico tk-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
+		x: '<svg class="tk-ico tk-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+		alert: '<svg class="tk-ico tk-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+		sparkle: '<svg class="tk-ico tk-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2Z"/></svg>',
+		starOutline: '<svg class="tk-ico tk-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+		starFilled: '<svg class="tk-ico tk-ico-xs tk-ico-fill" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>'
+	};
+
 	const REFINE_PRESETS = [
 		{ id: 'concise', labelKey: 'refineConcise', instruction: 'Make this section tighter and more concise while keeping all 5W+1H facts.' },
 		{ id: 'formal', labelKey: 'refineFormal', instruction: 'Elevate to formal police MDT legal phrasing while keeping every fact accurate.' },
@@ -17,14 +26,15 @@
 	];
 
 	const el = {
-		statusDot: $('spStatusDot'),
 		statusPill: $('spStatusPill'),
+		supportLink: $('spSupportLink'),
+		supportLbl: $('spSupportLbl'),
 		openOptionsBtn: $('spOpenOptionsBtn'),
-		mdtDot: $('spMdtDot'),
 		mdtText: $('spMdtText'),
 		quickAutoBtn: $('spQuickAutoBtn'),
 		refreshTabBtn: $('spRefreshTabBtn'),
 		tabEditor: $('spTabEditor'),
+		tabEditorLbl: $('spTabEditorLbl'),
 		tabHistoryLbl: $('spTabHistoryLbl'),
 		tabSettingsLbl: $('spTabSettingsLbl'),
 		histBadge: $('spHistBadge'),
@@ -36,7 +46,6 @@
 		onboardTitle: $('spOnboardTitle'),
 		onboardDesc: $('spOnboardDesc'),
 		onboardCta: $('spOnboardCta'),
-		modeSeg: $('spModeSeg'),
 		modelSelect: $('spModelSelect'),
 		langSelect: $('spLangSelect'),
 		notesTitle: $('spNotesTitle'),
@@ -48,13 +57,9 @@
 		clearInBtn: $('spClearInBtn'),
 		collapseInBtn: $('spCollapseInBtn'),
 		inputBody: $('spInputBody'),
-		stdWrap: $('spStandardInputWrap'),
 		stdInput: $('spStandardInput'),
-		robWrap: $('spRobberyInputWrap'),
-		robMainInput: $('spRobberyMainInput'),
-		tacList: $('spTacList'),
-		addTacBtn: $('spAddTacBtn'),
 		fiveWBar: $('sp5wBar'),
+		fiveWScore: $('sp5wScore'),
 		autoApplyChk: $('spAutoApplyChk'),
 		autoFillLbl: $('spAutoFillLbl'),
 		costEst: $('spCostEst'),
@@ -80,7 +85,6 @@
 		outRs: $('spOutRs'),
 		outPc: $('spOutPc'),
 		outNar: $('spOutNar'),
-		outTacList: $('spOutTacList'),
 		suspectsCard: $('spSuspectsCard'),
 		suspectsTitle: $('spSuspectsTitle'),
 		suspectsCount: $('spSuspectsCount'),
@@ -97,11 +101,6 @@
 		histList: $('spHistList'),
 		uiLangLabel: $('spUiLangLabel'),
 		uiLangSeg: $('spUiLangSeg'),
-		execModeLabel: $('spExecModeLabel'),
-		setExecMode: $('spSetExecMode'),
-		proxyWrap: $('spProxyWrap'),
-		setProxyUrl: $('spSetProxyUrl'),
-		testProxyBtn: $('spTestProxyBtn'),
 		keyManagerTitle: $('spKeyManagerTitle'),
 		toggleRevealBtn: $('spToggleRevealBtn'),
 		testAllKeysBtn: $('spTestAllKeysBtn'),
@@ -134,8 +133,6 @@
 	const state = {
 		activeTabId: null,
 		mdtStatus: { onMdt: false, hasEditor: false, incidentId: '', incidentTitle: '', incidentUrl: '', isReadOnly: null, hasUndo: false },
-		reportMode: 'standard',
-		tacEntries: [{ num: 1, text: '' }, { num: 2, text: '' }, { num: 3, text: '' }],
 		sections: { rs: '', pc: '', narrative: '', tacs: [], raw: '' },
 		baselineSections: null,
 		templateMeta: null,
@@ -160,7 +157,7 @@
 		expandedHistIds: new Set()
 	};
 
-	const renderedCache = { rs: null, pc: null, narrative: null, tacMap: new Map() };
+	const renderedCache = { rs: null, pc: null, narrative: null };
 	let activePort = null;
 	let outputRaf = null;
 	let bannerTimer = null;
@@ -201,7 +198,6 @@
 	function setStatus(text, kind = '') {
 		el.statusPill.textContent = text;
 		el.statusPill.className = `tk-pill ${kind}`.trim();
-		el.statusDot.className = `tk-dot ${kind}`.trim();
 	}
 
 	function showBanner(message, kind = '', actions = [], autoHideMs = 0) {
@@ -211,6 +207,7 @@
 		}
 		el.banner.hidden = false;
 		el.banner.className = `sp-banner ${kind}`.trim();
+		el.banner.setAttribute('role', kind === 'err' ? 'alert' : 'status');
 		el.bannerMsg.textContent = message;
 		el.bannerActions.innerHTML = '';
 		for (const act of actions) {
@@ -223,8 +220,9 @@
 		}
 		const closeBtn = document.createElement('button');
 		closeBtn.type = 'button';
-		closeBtn.className = 'tk-btn tk-btn-xs';
-		closeBtn.textContent = '×';
+		closeBtn.className = 'tk-btn tk-btn-xs tk-btn-icon tk-btn-ghost';
+		closeBtn.setAttribute('aria-label', 'Dismiss notification');
+		closeBtn.innerHTML = ICONS.x;
 		closeBtn.addEventListener('click', hideBanner);
 		el.bannerActions.appendChild(closeBtn);
 		if (autoHideMs > 0) {
@@ -251,6 +249,7 @@
 			const match = b.dataset.tab === tabName;
 			b.classList.toggle('active', match);
 			b.setAttribute('aria-selected', match ? 'true' : 'false');
+			b.setAttribute('tabindex', match ? '0' : '-1');
 		});
 		document.querySelectorAll('.tk-view').forEach(v => {
 			v.hidden = v.dataset.view !== tabName;
@@ -263,37 +262,19 @@
 		state.inputCollapsed = Boolean(collapsed);
 		el.inputBody.hidden = state.inputCollapsed;
 		el.collapseInBtn.textContent = state.inputCollapsed ? tr('expand') : tr('collapse');
+		el.collapseInBtn.setAttribute('aria-expanded', state.inputCollapsed ? 'false' : 'true');
 		el.outputCard.classList.toggle('tk-output-expanded', state.inputCollapsed);
 	}
 
-	function getRawInputs() {
-		if (state.reportMode === '90') {
-			const main = el.robMainInput.value.trim();
-			const tacs = state.tacEntries
-				.map((t, i) => ({
-					num: Math.max(1, Math.min(99, parseInt(t.num, 10) || (i + 1))),
-					text: String(t.text || '').trim()
-				}))
-				.filter(t => t.text !== '');
-			return {
-				mode: '90',
-				main,
-				tacs,
-				combined: [main, ...tacs.map(t => t.text)].filter(Boolean).join('\n\n')
-			};
-		}
-		const text = el.stdInput.value.trim();
-		return { mode: 'standard', main: text, tacs: [], combined: text };
+	function getRawInput() {
+		return el.stdInput.value.trim();
 	}
 
 	function scheduleSaveDraft() {
 		if (draftSaveTimer) clearTimeout(draftSaveTimer);
 		const key = getCurrentIncidentDraftKey();
 		const draft = {
-			reportMode: state.reportMode,
-			standardText: el.stdInput.value,
-			robberyMain: el.robMainInput.value,
-			tacs: state.tacEntries.map(t => ({ num: t.num, text: t.text }))
+			standardText: el.stdInput.value
 		};
 		draftSaveTimer = setTimeout(() => {
 			draftSaveTimer = null;
@@ -309,41 +290,40 @@
 	}
 
 	async function loadDraftForActiveIncident() {
-		const cur = getRawInputs();
-		if (cur.combined) return;
+		if (getRawInput()) return;
 		const key = getCurrentIncidentDraftKey();
 		const res = await Client.sendBg({ type: 'GET_DRAFT', incidentKey: key });
 		const draft = res?.ok ? res.draft : null;
 		if (!draft) return;
-		if (draft.reportMode === '90') {
-			el.robMainInput.value = draft.robberyMain || '';
-			if (Array.isArray(draft.tacs) && draft.tacs.length) {
-				state.tacEntries = draft.tacs.map((t, i) => ({ num: t.num || (i + 1), text: t.text || '' }));
-			}
-			setReportMode('90');
-		} else if (draft.standardText) {
-			el.stdInput.value = draft.standardText;
-			setReportMode('standard');
+		const restored = draft.standardText || draft.robberyMain || '';
+		if (restored) {
+			el.stdInput.value = restored;
+			updateStats();
 		}
-		updateStats();
 	}
 
 	function update5W1H(text) {
 		if (!FactGuard) return;
 		const cov = FactGuard.check5W1H(text);
+		let hits = 0;
 		el.fiveWBar.querySelectorAll('[data-5w]').forEach(pill => {
 			const key = pill.dataset['5w'];
 			const hit = Boolean(cov[key]);
+			if (hit) hits++;
 			pill.classList.toggle('hit', hit);
 			const base = key.charAt(0).toUpperCase() + key.slice(1);
-			pill.textContent = hit ? `✓ ${base}` : base;
+			pill.innerHTML = hit ? `${ICONS.check}<span>${base}</span>` : `<span>${base}</span>`;
 		});
+		if (el.fiveWScore) {
+			el.fiveWScore.textContent = `${hits}/6`;
+			el.fiveWScore.classList.toggle('ok', hits === 6);
+		}
 	}
 
 	function updateStats() {
-		const active = getRawInputs();
-		const words = Client.countWords(active.combined);
-		const needStrict = state.settings.executionMode === 'php-proxy' || state.settings.strictMinWords;
+		const inputText = getRawInput();
+		const words = Client.countWords(inputText);
+		const needStrict = Boolean(state.settings.strictMinWords);
 		if (words < Constants.MIN_INPUT_WORDS) {
 			el.wordStats.textContent = `${words}/${Constants.MIN_INPUT_WORDS}w${needStrict ? ' min' : ''}`;
 			el.wordStats.classList.toggle('warn', needStrict);
@@ -352,17 +332,17 @@
 			el.wordStats.classList.remove('warn');
 		}
 
-		update5W1H(active.combined);
+		update5W1H(inputText);
 
 		const sel = el.modelSelect.value || 'auto';
 		const modelId = sel === 'auto' ? Constants.OPENROUTER_MODEL : sel.split(':').slice(1).join(':') || sel;
 		const pricing = Constants.MODEL_PRICING[modelId] || Constants.MODEL_PRICING[Constants.OPENROUTER_MODEL];
-		if (!active.combined) {
+		if (!inputText) {
 			el.costEst.textContent = `${pricing.label}`;
 		} else {
-			const userTok = Math.ceil(active.combined.length / 4);
+			const userTok = Math.ceil(inputText.length / 4);
 			const estLang = el.langSelect.value === 'auto' ? state.settings.uiLang : el.langSelect.value;
-			const overhead = Client.computePromptOverhead(state.promptOverhead, active.mode, estLang);
+			const overhead = Client.computePromptOverhead(state.promptOverhead, estLang);
 			const estIn = overhead + userTok;
 			const estOut = Math.max(280, Math.round(userTok * 2.5));
 			const usd = (estIn / 1e6) * pricing.input + (estOut / 1e6) * pricing.output;
@@ -377,97 +357,15 @@
 		} else {
 			el.generateBtn.textContent = canFillMdt ? tr('generateFill') : tr('generateOnly');
 			el.generateBtn.className = 'tk-btn tk-btn-primary';
-			const missingMain = active.mode === '90' && !active.main;
 			const tooShort = needStrict && words < Constants.MIN_INPUT_WORDS;
-			el.generateBtn.disabled = !active.combined || missingMain || tooShort;
+			el.generateBtn.disabled = !inputText || tooShort;
 		}
-	}
-
-	function renderTacInputs() {
-		el.tacList.innerHTML = '';
-		state.tacEntries.forEach((entry, idx) => {
-			const num = Math.max(1, Math.min(99, parseInt(entry.num, 10) || (idx + 1)));
-			entry.num = num;
-
-			const wrap = document.createElement('div');
-			wrap.className = 'tk-stack-sm';
-			const head = document.createElement('div');
-			head.className = 'tk-tac-head';
-
-			const lbl = document.createElement('label');
-			lbl.style.cssText = 'display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--soft);';
-			lbl.textContent = 'POV TAC-';
-			const numIn = document.createElement('input');
-			numIn.type = 'number';
-			numIn.min = '1';
-			numIn.max = '99';
-			numIn.className = 'tk-tac-num';
-			numIn.value = String(num);
-			numIn.addEventListener('change', () => {
-				const n = parseInt(numIn.value, 10);
-				entry.num = Number.isFinite(n) && n >= 1 && n <= 99 ? n : num;
-				numIn.value = String(entry.num);
-				scheduleSaveDraft();
-			});
-			lbl.appendChild(numIn);
-			head.appendChild(lbl);
-
-			if (state.tacEntries.length > 1) {
-				const rm = document.createElement('button');
-				rm.type = 'button';
-				rm.className = 'tk-btn tk-btn-sm tk-btn-danger';
-				rm.textContent = tr('remove');
-				rm.addEventListener('click', () => {
-					state.tacEntries.splice(idx, 1);
-					renderTacInputs();
-					updateStats();
-					scheduleSaveDraft();
-				});
-				head.appendChild(rm);
-			}
-
-			const ta = document.createElement('textarea');
-			ta.className = 'tk-textarea tk-textarea-sm';
-			ta.spellcheck = false;
-			ta.value = entry.text;
-			ta.placeholder = `POV TAC-${num}...`;
-			ta.addEventListener('input', () => {
-				entry.text = ta.value;
-				updateStats();
-				scheduleSaveDraft();
-			});
-			ta.addEventListener('keydown', (e) => {
-				if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-					e.preventDefault();
-					triggerGenerate();
-				}
-			});
-
-			wrap.appendChild(head);
-			wrap.appendChild(ta);
-			el.tacList.appendChild(wrap);
-		});
-	}
-
-	function setReportMode(mode) {
-		state.reportMode = mode === '90' ? '90' : 'standard';
-		el.modeSeg.querySelectorAll('button').forEach(b => {
-			b.classList.toggle('on', b.dataset.mode === state.reportMode);
-		});
-		el.stdWrap.hidden = state.reportMode === '90';
-		el.robWrap.hidden = state.reportMode !== '90';
-		if (state.reportMode === '90') renderTacInputs();
-		updateStats();
 	}
 
 	function getSectionTextByKey(sectionKey) {
 		if (sectionKey === 'rs') return state.sections.rs || '';
 		if (sectionKey === 'pc') return state.sections.pc || '';
 		if (sectionKey === 'narrative') return state.sections.narrative || '';
-		if (sectionKey.startsWith('tac-')) {
-			const num = parseInt(sectionKey.slice(4), 10);
-			return (state.sections.tacs || []).find(t => t.num === num)?.text || '';
-		}
 		return '';
 	}
 
@@ -480,13 +378,15 @@
 			btn.textContent = tr(preset.labelKey);
 			btn.addEventListener('click', () => {
 				barEl.hidden = true;
+				const toggle = document.querySelector(`[data-refine-toggle="${sectionKey}"]`) || barEl.previousElementSibling?.querySelector('[aria-expanded]');
+				if (toggle) toggle.setAttribute('aria-expanded', 'false');
 				syncEditedOutputsToState();
 				startSectionRefine({
 					sectionKey,
 					sectionLabel,
 					currentText: getSectionTextByKey(sectionKey),
 					instruction: preset.instruction,
-					originalNotes: getRawInputs().combined
+					originalNotes: getRawInput()
 				});
 			});
 			barEl.appendChild(btn);
@@ -494,7 +394,12 @@
 	}
 
 	function applyTranslations() {
-		el.tabEditor.textContent = tr('tabEditor');
+		if (el.supportLbl) el.supportLbl.textContent = tr('supportLabel');
+		if (el.supportLink) {
+			el.supportLink.title = tr('supportTitle');
+			el.supportLink.setAttribute('aria-label', tr('supportTitle'));
+		}
+		if (el.tabEditorLbl) el.tabEditorLbl.textContent = tr('tabEditor');
 		el.tabHistoryLbl.textContent = tr('tabHistory');
 		el.tabSettingsLbl.textContent = tr('tabSettings');
 		el.unsavedPill.textContent = tr('unsaved');
@@ -509,8 +414,6 @@
 		el.clearInBtn.textContent = tr('clear');
 		el.collapseInBtn.textContent = state.inputCollapsed ? tr('expand') : tr('collapse');
 		el.stdInput.placeholder = tr('stdPlaceholder');
-		el.robMainInput.placeholder = tr('robMainPlaceholder');
-		el.addTacBtn.textContent = tr('addTac');
 		el.autoFillLbl.textContent = tr('autoFillChk');
 		el.outputTitle.textContent = tr('outputTitle');
 		el.applyMdtBtn.textContent = tr('applyMdt');
@@ -525,14 +428,11 @@
 		el.outNar.dataset.placeholder = tr('narPlaceholder');
 		el.histSearch.placeholder = tr('searchHistory');
 		el.clearHistBtn.textContent = clearConfirmArmed ? tr('confirmClearHistory') : tr('clearHistory');
-		const filterMap = { all: 'filterAll', standard: 'filterStd', 90: 'filter90', incident: 'filterIncident', pinned: 'filterPinned' };
+		const filterMap = { all: 'filterAll', incident: 'filterIncident', pinned: 'filterPinned' };
 		el.histFilters.querySelectorAll('[data-filter]').forEach(btn => {
 			btn.textContent = tr(filterMap[btn.dataset.filter] || 'filterAll');
 		});
 		el.uiLangLabel.textContent = tr('uiLangLabel');
-		el.execModeLabel.textContent = tr('execMode');
-		el.setExecMode.options[0].textContent = tr('execDirect');
-		el.setExecMode.options[1].textContent = tr('execProxy');
 		el.keyManagerTitle.textContent = tr('keyManagerTitle');
 		el.toggleRevealBtn.textContent = state.revealKeys ? tr('hideKeys') : tr('revealKeys');
 		el.testAllKeysBtn.textContent = tr('testAllKeys');
@@ -560,12 +460,10 @@
 	}
 
 	function updateStepper(sections, isStreaming) {
-		const tacs = Array.isArray(sections?.tacs) ? sections.tacs : [];
 		const steps = [
 			{ id: 'rs', label: 'RS', has: Boolean(sections?.rs) },
 			{ id: 'pc', label: 'PC', has: Boolean(sections?.pc) },
-			{ id: 'narrative', label: 'Narrative', has: Boolean(sections?.narrative) },
-			...tacs.map(t => ({ id: `tac-${t.num}`, label: `TAC-${t.num}`, has: Boolean(t.text) }))
+			{ id: 'narrative', label: 'Narrative', has: Boolean(sections?.narrative) }
 		];
 		let activeIdx = -1;
 		if (isStreaming) {
@@ -580,27 +478,20 @@
 			const isDone = step.has && (!isStreaming || idx < activeIdx);
 			const isActive = isStreaming && idx === activeIdx;
 			pill.className = `tk-step-pill ${isDone ? 'done' : (isActive ? 'active' : '')}`.trim();
-			pill.textContent = `${isDone ? '✓ ' : (isActive ? '● ' : '')}${step.label}`;
+			const prefix = isDone ? ICONS.check : '';
+			pill.innerHTML = `${prefix}<span>${Parser.escHtml(step.label)}</span>`;
 			el.stepper.appendChild(pill);
 		});
 	}
 
 	function renderDiffPane() {
-		const base = state.baselineSections || { rs: '', pc: '', narrative: '', tacs: [] };
-		const next = state.sections || { rs: '', pc: '', narrative: '', tacs: [] };
+		const base = state.baselineSections || { rs: '', pc: '', narrative: '' };
+		const next = state.sections || { rs: '', pc: '', narrative: '' };
 		const pairs = [
 			{ label: 'Reasonable Suspicion:', oldTxt: base.rs || '', newTxt: Parser.stripMarkdownBold(next.rs || '') },
 			{ label: 'Probable Cause:', oldTxt: base.pc || '', newTxt: Parser.stripMarkdownBold(next.pc || '') },
 			{ label: 'Narrative:', oldTxt: base.narrative || '', newTxt: Parser.stripMarkdownBold(next.narrative || '') }
 		];
-		const baseTacMap = new Map((base.tacs || []).map(t => [t.num, t.text]));
-		for (const tac of (next.tacs || [])) {
-			pairs.push({
-				label: `POV TAC-${tac.num}:`,
-				oldTxt: baseTacMap.get(tac.num) || '',
-				newTxt: Parser.stripMarkdownBold(tac.text || '')
-			});
-		}
 
 		el.diffPane.innerHTML = '';
 		const nonEmpty = pairs.filter(p => p.oldTxt || p.newTxt);
@@ -633,7 +524,9 @@
 
 	function setTruncatedWarning(truncated) {
 		el.truncatedBanner.hidden = !truncated;
-		if (truncated) el.truncatedBanner.textContent = `⚠ ${tr('truncatedWarn')}`;
+		if (truncated) {
+			el.truncatedBanner.innerHTML = `${ICONS.alert}<span>${Parser.escHtml(tr('truncatedWarn'))}</span>`;
+		}
 	}
 
 	function setFactAudit(audit) {
@@ -644,14 +537,14 @@
 		el.factGuardBanner.hidden = false;
 		if (audit.ok) {
 			el.factGuardBanner.className = 'tk-alert ok';
-			el.factGuardBanner.textContent = `✓ ${tr('factGuardOk')}`;
+			el.factGuardBanner.innerHTML = `${ICONS.check}<span>${Parser.escHtml(tr('factGuardOk'))}</span>`;
 			return;
 		}
 		el.factGuardBanner.className = 'tk-alert warn';
 		const lines = [];
-		if (audit.missing?.length) lines.push(`⚠ ${tr('factGuardMissing')} ${audit.missing.map(m => m.value).join(', ')}`);
-		if (audit.added?.length) lines.push(`⚠ ${tr('factGuardAdded')} ${audit.added.map(a => a.value).join(', ')}`);
-		el.factGuardBanner.textContent = lines.join('\n');
+		if (audit.missing?.length) lines.push(`${tr('factGuardMissing')} ${audit.missing.map(m => m.value).join(', ')}`);
+		if (audit.added?.length) lines.push(`${tr('factGuardAdded')} ${audit.added.map(a => a.value).join(', ')}`);
+		el.factGuardBanner.innerHTML = `${ICONS.alert}<span>${Parser.escHtml(lines.join('\n'))}</span>`;
 	}
 
 	function syncEditedOutputsToState() {
@@ -665,12 +558,6 @@
 		renderedCache.rs = rsMd;
 		renderedCache.pc = pcMd;
 		renderedCache.narrative = narMd;
-		for (const [num, entry] of renderedCache.tacMap.entries()) {
-			const md = Parser.htmlBoldToMd(entry.box);
-			const cur = (state.sections.tacs || []).find(t => t.num === num);
-			if (cur) cur.text = md;
-			entry.text = md;
-		}
 	}
 
 	function flushOutputDom() {
@@ -700,78 +587,8 @@
 		if (sections.narrative !== renderedCache.narrative) {
 			renderedCache.narrative = sections.narrative;
 			el.outNar.innerHTML = sections.narrative ? Parser.mdToHtmlBold(sections.narrative) : '';
-			if (isStreaming && sections.narrative && !(sections.tacs && sections.tacs.length)) {
+			if (isStreaming && sections.narrative) {
 				el.outNar.scrollTop = el.outNar.scrollHeight;
-			}
-		}
-
-		const tacs = Array.isArray(sections.tacs) ? sections.tacs : [];
-		const nextNums = new Set(tacs.map(t => t.num));
-		for (const [num, entry] of renderedCache.tacMap.entries()) {
-			if (!nextNums.has(num)) {
-				entry.card.remove();
-				renderedCache.tacMap.delete(num);
-			}
-		}
-		for (const tac of tacs) {
-			let entry = renderedCache.tacMap.get(tac.num);
-			if (!entry) {
-				const card = document.createElement('div');
-				card.dataset.tacCard = String(tac.num);
-				const row = document.createElement('div');
-				row.className = 'tk-row tk-between';
-				row.style.marginBottom = '4px';
-				const lbl = document.createElement('span');
-				lbl.className = 'tk-muted';
-				lbl.textContent = `POV TAC-${tac.num}`;
-
-				const rightActs = document.createElement('div');
-				rightActs.className = 'tk-row';
-				const refineToggle = document.createElement('button');
-				refineToggle.type = 'button';
-				refineToggle.className = 'tk-btn tk-btn-xs';
-				refineToggle.textContent = '↻';
-				const cp = document.createElement('button');
-				cp.type = 'button';
-				cp.className = 'tk-btn tk-btn-xs';
-				cp.textContent = 'copy';
-				cp.addEventListener('click', () => {
-					const cur = (state.sections.tacs || []).find(t => t.num === tac.num);
-					if (cur) copySectionToClipboard(cur.text, cp);
-				});
-				rightActs.appendChild(refineToggle);
-				rightActs.appendChild(cp);
-				row.appendChild(lbl);
-				row.appendChild(rightActs);
-
-				const refineBar = document.createElement('div');
-				refineBar.className = 'tk-refine-bar';
-				refineBar.hidden = true;
-				populateRefineBar(refineBar, `tac-${tac.num}`, `POV TAC-${tac.num}`);
-				refineToggle.addEventListener('click', () => { refineBar.hidden = !refineBar.hidden; });
-
-				const box = document.createElement('div');
-				box.className = 'tk-output-box';
-				box.setAttribute('contenteditable', editableVal);
-				box.spellcheck = false;
-				box.addEventListener('blur', () => {
-					const md = Parser.htmlBoldToMd(box);
-					const cur = (state.sections.tacs || []).find(t => t.num === tac.num);
-					if (cur) { cur.text = md; entry.text = md; }
-				});
-
-				card.appendChild(row);
-				card.appendChild(refineBar);
-				card.appendChild(box);
-				el.outTacList.appendChild(card);
-				entry = { card, box, text: null };
-				renderedCache.tacMap.set(tac.num, entry);
-			}
-			entry.box.setAttribute('contenteditable', editableVal);
-			if (entry.text !== tac.text) {
-				entry.text = tac.text;
-				entry.box.innerHTML = tac.text ? Parser.mdToHtmlBold(tac.text) : '';
-				if (isStreaming) entry.box.scrollTop = entry.box.scrollHeight;
 			}
 		}
 
@@ -828,9 +645,9 @@
 		if (!tab?.id || !tab.url || !tab.url.startsWith('https://mdt.imeroleplay.com/')) {
 			state.activeTabId = null;
 			state.mdtStatus = { onMdt: false, hasEditor: false, incidentId: '', incidentTitle: '', incidentUrl: '', isReadOnly: null, hasUndo: false };
-			el.mdtDot.className = 'tk-dot';
 			el.mdtText.className = 'sp-mdt-text';
 			el.mdtText.textContent = 'Standalone mode (Copy / Discord MD)';
+			el.mdtText.title = el.mdtText.textContent;
 			el.quickAutoBtn.hidden = true;
 			el.pullMdtBtn.disabled = true;
 			el.applyMdtBtn.disabled = true;
@@ -845,9 +662,9 @@
 		const status = await sendTab(tab.id, { type: 'MDT_GET_STATUS' });
 		if (!status) {
 			state.mdtStatus = { onMdt: true, hasEditor: false, incidentId: '', incidentTitle: '', incidentUrl: tab.url, isReadOnly: null, hasUndo: false };
-			el.mdtDot.className = 'tk-dot warn';
 			el.mdtText.className = 'sp-mdt-text';
 			el.mdtText.textContent = tr('popupReloadHint');
+			el.mdtText.title = el.mdtText.textContent;
 			el.quickAutoBtn.hidden = true;
 			el.pullMdtBtn.disabled = true;
 			el.applyMdtBtn.disabled = true;
@@ -870,9 +687,9 @@
 		if (status.hasEditor) {
 			const idPart = status.incidentId ? `#${status.incidentId}` : 'Incident';
 			const modePart = status.isReadOnly ? 'Read-only' : 'LIVE';
-			el.mdtDot.className = 'tk-dot';
 			el.mdtText.className = `sp-mdt-text ${status.isReadOnly ? '' : 'live'}`.trim();
 			el.mdtText.textContent = `${idPart}${status.incidentTitle ? ` · ${status.incidentTitle}` : ''} (${modePart})`;
+			el.mdtText.title = el.mdtText.textContent;
 			el.quickAutoBtn.hidden = false;
 			el.quickAutoBtn.textContent = status.isBusy ? tr('stop') : tr('inlineAutoComplete');
 			el.pullMdtBtn.disabled = false;
@@ -884,9 +701,9 @@
 				loadDraftForActiveIncident();
 			}
 		} else {
-			el.mdtDot.className = 'tk-dot warn';
 			el.mdtText.className = 'sp-mdt-text';
 			el.mdtText.textContent = 'iMe MDT · Open an incident';
+			el.mdtText.title = el.mdtText.textContent;
 			el.quickAutoBtn.hidden = true;
 			el.pullMdtBtn.disabled = true;
 			el.applyMdtBtn.disabled = true;
@@ -908,7 +725,7 @@
 		el.suspectList.innerHTML = '';
 
 		if (!visible.length) {
-			el.suspectList.innerHTML = `<div class="tk-hint">${Parser.escHtml(tr('suspectsEmpty'))}</div>`;
+			el.suspectList.innerHTML = `<div class="tk-empty">${Parser.escHtml(tr('suspectsEmpty'))}</div>`;
 			el.fillSuspectsBtn.disabled = true;
 			return;
 		}
@@ -1020,14 +837,8 @@
 			showBanner(tr('toastEmptyNarrative'), '', [], 4000);
 			return;
 		}
-		if (pulled.tacNotes?.length) {
-			el.robMainInput.value = pulled.narrativeText;
-			state.tacEntries = pulled.tacNotes.map(t => ({ num: t.num, text: t.text }));
-			setReportMode('90');
-		} else {
-			el.stdInput.value = pulled.narrativeText;
-			setReportMode('standard');
-		}
+		el.stdInput.value = pulled.narrativeText;
+		updateStats();
 		scheduleSaveDraft();
 		setStatus(tr('pulledMdt'), 'ok');
 	}
@@ -1086,10 +897,10 @@
 			}
 			return;
 		}
-		const active = getRawInputs();
-		if (!active.combined) return;
+		const inputText = getRawInput();
+		if (!inputText) return;
 
-		if (state.settings.executionMode === 'direct' && (!state.settings.apiKeys || !state.settings.apiKeys.length)) {
+		if (!state.settings.apiKeys || !state.settings.apiKeys.length) {
 			showBanner(tr('toastNoKey'), 'err', [
 				{ label: tr('toastSetupKey'), primary: true, onClick: () => { hideBanner(); switchTab('settings'); } }
 			]);
@@ -1116,7 +927,6 @@
 		const startTime = performance.now();
 		let streamedOutput = '';
 		let isTerminal = false;
-		const tacHints = Array.isArray(active.tacs) ? active.tacs : [];
 		let usedModel = el.modelSelect.value || state.settings.model;
 
 		state.isGenerating = true;
@@ -1166,7 +976,7 @@
 				if (msg.model) usedModel = msg.model;
 				if (typeof msg.delta === 'string') streamedOutput += msg.delta;
 				else if (typeof msg.fullOutput === 'string') streamedOutput = msg.fullOutput;
-				const partial = Parser.parseUnifiedToSections(streamedOutput, true, tacHints);
+				const partial = Parser.parseUnifiedToSections(streamedOutput, true);
 				renderSectionsOutput(partial, { isStreaming: true, parseFailed: false });
 				if (streamToMdt && Parser.hasAnySection(partial)) {
 					pendingMdtStreamSections = partial;
@@ -1180,7 +990,7 @@
 				isTerminal = true;
 				const finalModel = msg.model || usedModel;
 				const finalRaw = typeof msg.fullOutput === 'string' ? msg.fullOutput : streamedOutput;
-				const parsed = Parser.parseUnifiedToSections(finalRaw, false, tacHints);
+				const parsed = Parser.parseUnifiedToSections(finalRaw, false);
 				const hasValid = Parser.hasAnySection(parsed);
 				const truncated = Boolean(msg.truncated);
 				const usageSummary = Client.formatUsageText(finalModel, msg.usage, startTime);
@@ -1190,7 +1000,7 @@
 				setTruncatedWarning(truncated);
 
 				if (hasValid && FactGuard) {
-					setFactAudit(FactGuard.auditReportFacts(active.combined, finalRaw));
+					setFactAudit(FactGuard.auditReportFacts(inputText, finalRaw));
 				}
 
 				refreshHistory();
@@ -1254,10 +1064,7 @@
 
 		port.postMessage({
 			type: 'START',
-			input: active.combined,
-			reportMode: active.mode,
-			mainInput: active.main,
-			tacs: tacHints,
+			input: inputText,
 			model: el.modelSelect.value,
 			lang: el.langSelect.value,
 			incidentId: state.mdtStatus.incidentId || '',
@@ -1287,18 +1094,10 @@
 		};
 
 		const applySec = (mdText, streaming) => {
-			const next = {
-				...state.sections,
-				tacs: Array.isArray(state.sections.tacs) ? state.sections.tacs.map(t => ({ ...t })) : []
-			};
+			const next = { ...state.sections, tacs: [] };
 			if (sectionKey === 'rs') next.rs = mdText;
 			else if (sectionKey === 'pc') next.pc = mdText;
 			else if (sectionKey === 'narrative') next.narrative = mdText;
-			else if (sectionKey.startsWith('tac-')) {
-				const num = parseInt(sectionKey.slice(4), 10);
-				const found = next.tacs.find(t => t.num === num);
-				if (found) found.text = mdText;
-			}
 			renderSectionsOutput(next, { isStreaming: streaming, parseFailed: false });
 		};
 
@@ -1354,8 +1153,6 @@
 		el.histBadge.textContent = String(state.history.length);
 		const qText = el.histSearch.value.trim().toLowerCase();
 		const filtered = state.history.filter(it => {
-			if (state.histFilter === 'standard' && it.reportMode === '90') return false;
-			if (state.histFilter === '90' && it.reportMode !== '90') return false;
 			if (state.histFilter === 'pinned' && !it.pinned) return false;
 			if (state.histFilter === 'incident') {
 				if (!state.mdtStatus.incidentId || it.incidentId !== state.mdtStatus.incidentId) return false;
@@ -1371,7 +1168,7 @@
 		filtered.sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
 
 		if (!filtered.length) {
-			el.histList.innerHTML = `<div class="tk-hint">${Parser.escHtml(tr('emptyHistory'))}</div>`;
+			el.histList.innerHTML = `<div class="tk-empty">${Parser.escHtml(tr('emptyHistory'))}</div>`;
 			return;
 		}
 		el.histList.innerHTML = '';
@@ -1385,8 +1182,14 @@
 			metaWrap.className = 'tk-row';
 			const d = new Date(item.createdAt);
 			const meta = document.createElement('span');
-			meta.className = 'tk-muted';
-			meta.textContent = `${item.pinned ? '★ ' : ''}${Number.isNaN(d.getTime()) ? '' : d.toLocaleString()}`;
+			meta.className = 'tk-muted tk-num';
+			meta.textContent = Number.isNaN(d.getTime()) ? '' : d.toLocaleString();
+			if (item.pinned) {
+				const pinTag = document.createElement('span');
+				pinTag.className = 'tk-tag warn';
+				pinTag.innerHTML = `${ICONS.starFilled}<span>Pin</span>`;
+				metaWrap.appendChild(pinTag);
+			}
 			metaWrap.appendChild(meta);
 			if (item.incidentId) {
 				const tag = document.createElement('span');
@@ -1394,19 +1197,14 @@
 				tag.textContent = `#${item.incidentId}`;
 				metaWrap.appendChild(tag);
 			}
-			if (item.reportMode === '90') {
-				const tag = document.createElement('span');
-				tag.className = 'tk-tag groq';
-				tag.textContent = '90';
-				metaWrap.appendChild(tag);
-			}
 
 			const acts = document.createElement('div');
-			acts.className = 'tk-row';
+			acts.className = 'tk-row tk-nowrap';
 			const isExp = state.expandedHistIds.has(item.id);
 			const prevBtn = document.createElement('button');
 			prevBtn.type = 'button';
 			prevBtn.className = 'tk-btn tk-btn-xs';
+			prevBtn.setAttribute('aria-expanded', isExp ? 'true' : 'false');
 			prevBtn.textContent = isExp ? tr('hide') : tr('preview');
 			prevBtn.addEventListener('click', () => {
 				if (state.expandedHistIds.has(item.id)) state.expandedHistIds.delete(item.id);
@@ -1425,7 +1223,7 @@
 
 			const applyBtn = document.createElement('button');
 			applyBtn.type = 'button';
-			applyBtn.className = 'tk-btn tk-btn-xs tk-btn-primary';
+			applyBtn.className = 'tk-btn tk-btn-xs tk-btn-accent';
 			applyBtn.textContent = tr('applyMdt');
 			applyBtn.disabled = !state.mdtStatus.hasEditor;
 			applyBtn.addEventListener('click', () => {
@@ -1436,8 +1234,11 @@
 
 			const pinBtn = document.createElement('button');
 			pinBtn.type = 'button';
-			pinBtn.className = 'tk-btn tk-btn-xs';
-			pinBtn.textContent = item.pinned ? '★' : '☆';
+			pinBtn.className = `tk-btn tk-btn-xs tk-btn-icon ${item.pinned ? 'tk-btn-active' : ''}`.trim();
+			pinBtn.setAttribute('aria-pressed', item.pinned ? 'true' : 'false');
+			pinBtn.setAttribute('aria-label', item.pinned ? 'Unpin report' : 'Pin report');
+			pinBtn.title = item.pinned ? 'Unpin report' : 'Pin report';
+			pinBtn.innerHTML = item.pinned ? ICONS.starFilled : ICONS.starOutline;
 			pinBtn.addEventListener('click', async () => {
 				const res = await Client.sendBg({ type: 'TOGGLE_PIN_HISTORY', id: item.id });
 				if (res?.ok && Array.isArray(res.history)) { state.history = res.history; renderHistory(); }
@@ -1445,8 +1246,10 @@
 
 			const delBtn = document.createElement('button');
 			delBtn.type = 'button';
-			delBtn.className = 'tk-btn tk-btn-xs tk-btn-danger';
-			delBtn.textContent = '×';
+			delBtn.className = 'tk-btn tk-btn-xs tk-btn-icon tk-btn-danger';
+			delBtn.setAttribute('aria-label', 'Delete history entry');
+			delBtn.title = tr('remove');
+			delBtn.innerHTML = ICONS.x;
 			delBtn.addEventListener('click', async () => {
 				const res = await Client.sendBg({ type: 'DELETE_HISTORY_ITEM', id: item.id });
 				if (res?.ok && Array.isArray(res.history)) { state.history = res.history; renderHistory(); }
@@ -1473,19 +1276,7 @@
 	function loadHistoryItem(item) {
 		const rawIn = String(item.input || '');
 		const rawOut = String(item.output || '');
-		const is90 = item.reportMode === '90' || /\[MAIN SCENE \/ ROBBERY NOTES\]/i.test(rawIn);
-		if (is90) {
-			const mainM = rawIn.match(/\[MAIN SCENE \/ ROBBERY NOTES\]\s*([\s\S]*?)(?=\n\s*\[POV TAC-\d+ NOTES\]|$)/i);
-			const tacMatches = [...rawIn.matchAll(/\[POV TAC-(\d+) NOTES\]\s*([\s\S]*?)(?=\n\s*\[POV TAC-\d+ NOTES\]|$)/gi)];
-			el.robMainInput.value = mainM ? mainM[1].trim() : rawIn;
-			state.tacEntries = tacMatches.length
-				? tacMatches.map((m, idx) => ({ num: parseInt(m[1], 10) || (idx + 1), text: m[2].trim() }))
-				: [{ num: 1, text: '' }];
-			setReportMode('90');
-		} else {
-			el.stdInput.value = rawIn;
-			setReportMode('standard');
-		}
+		el.stdInput.value = rawIn;
 		const parsed = Parser.parseUnifiedToSections(rawOut, false);
 		renderSectionsOutput(parsed, { isStreaming: false, parseFailed: !Parser.hasAnySection(parsed) });
 		updateStats();
@@ -1504,7 +1295,7 @@
 		el.keyList.innerHTML = '';
 		state.activeKeyId = resolveEffectiveActiveId();
 		if (!state.draftKeys.length) {
-			el.keyList.innerHTML = `<div class="tk-hint">${Parser.escHtml(tr('noKeysYet'))}</div>`;
+			el.keyList.innerHTML = `<div class="tk-empty">${Parser.escHtml(tr('noKeysYet'))}</div>`;
 			return;
 		}
 		state.draftKeys.forEach((key, idx) => {
@@ -1544,12 +1335,12 @@
 			if (health) {
 				const hTag = document.createElement('span');
 				hTag.className = `tk-tag ${health.ok ? 'ok' : 'err'}`;
-				hTag.textContent = `${health.ok ? '✓' : '✗'} ${health.message}`;
+				hTag.innerHTML = `${health.ok ? ICONS.check : ICONS.x}<span>${Parser.escHtml(health.message)}</span>`;
 				left.appendChild(hTag);
 			}
 
 			const right = document.createElement('div');
-			right.className = 'tk-row';
+			right.className = 'tk-row tk-nowrap';
 			if (!isActive) {
 				const useBtn = document.createElement('button');
 				useBtn.type = 'button';
@@ -1569,8 +1360,10 @@
 			}
 			const rmBtn = document.createElement('button');
 			rmBtn.type = 'button';
-			rmBtn.className = 'tk-btn tk-btn-xs tk-btn-danger';
-			rmBtn.textContent = '×';
+			rmBtn.className = 'tk-btn tk-btn-xs tk-btn-icon tk-btn-danger';
+			rmBtn.setAttribute('aria-label', `Remove API key ${idx + 1}`);
+			rmBtn.title = tr('remove');
+			rmBtn.innerHTML = ICONS.x;
 			rmBtn.addEventListener('click', () => {
 				state.draftKeys.splice(idx, 1);
 				state.keyHealth.delete(id);
@@ -1595,9 +1388,6 @@
 		state.storedKeySummaries = new Map((state.settings.keys || []).map(k => [k.id, k]));
 
 		if (!fromStorageEvent || !state.settingsDirty) {
-			el.setExecMode.value = state.settings.executionMode || 'direct';
-			el.setProxyUrl.value = state.settings.phpProxyUrl || '';
-			el.proxyWrap.hidden = el.setExecMode.value !== 'php-proxy';
 			state.draftKeys = [...(state.settings.apiKeys || [])];
 			state.activeKeyId = state.settings.activeKeyId || (state.draftKeys.length ? Policy.keyFingerprint(state.draftKeys[(state.settings.keyIndex || 0) % state.draftKeys.length]) : '');
 			el.setAutoJoin.checked = state.settings.autoJoinEditor !== false;
@@ -1615,12 +1405,11 @@
 		}
 
 		el.uiLangSeg.querySelectorAll('button').forEach(b => {
-			b.classList.toggle('on', b.dataset.uilang === state.settings.uiLang);
+			const isOn = b.dataset.uilang === state.settings.uiLang;
+			b.classList.toggle('on', isOn);
+			b.setAttribute('aria-pressed', isOn ? 'true' : 'false');
 		});
-		el.onboardBanner.hidden = !(
-			state.settings.executionMode === 'direct' &&
-			(!state.settings.apiKeys || !state.settings.apiKeys.length)
-		);
+		el.onboardBanner.hidden = Boolean(state.settings.apiKeys && state.settings.apiKeys.length);
 		applyTranslations();
 		renderKeyManager();
 	}
@@ -1634,15 +1423,9 @@
 
 	function applyIncomingSync(sync) {
 		if (!sync || typeof sync !== 'object') return;
-		if (sync.reportMode === '90' && sync.mainInput) {
-			el.robMainInput.value = sync.mainInput;
-			if (Array.isArray(sync.tacs) && sync.tacs.length) {
-				state.tacEntries = sync.tacs.map((t, i) => ({ num: t.num || (i + 1), text: t.text || '' }));
-			}
-			setReportMode('90');
-		} else if (typeof sync.standardInput === 'string' && sync.standardInput) {
+		if (typeof sync.standardInput === 'string' && sync.standardInput) {
 			el.stdInput.value = sync.standardInput;
-			setReportMode('standard');
+			updateStats();
 		}
 		if (sync.baselineSections) state.baselineSections = sync.baselineSections;
 		if (sync.sections) {
@@ -1670,25 +1453,29 @@
 	});
 	el.onboardCta.addEventListener('click', () => switchTab('settings'));
 
-	document.querySelectorAll('.tk-tab-btn').forEach(btn => {
+	const tabButtons = [...document.querySelectorAll('.tk-tab-btn')];
+	tabButtons.forEach((btn, idx) => {
 		btn.addEventListener('click', () => switchTab(btn.dataset.tab));
-	});
-	el.modeSeg.addEventListener('click', (e) => {
-		const btn = e.target.closest('button[data-mode]');
-		if (!btn || state.isGenerating) return;
-		setReportMode(btn.dataset.mode);
-		scheduleSaveDraft();
-	});
-	el.stdInput.addEventListener('input', () => { updateStats(); scheduleSaveDraft(); });
-	el.robMainInput.addEventListener('input', () => { updateStats(); scheduleSaveDraft(); });
-	for (const ta of [el.stdInput, el.robMainInput]) {
-		ta.addEventListener('keydown', (e) => {
-			if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+		btn.addEventListener('keydown', (e) => {
+			let nextIdx = -1;
+			if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabButtons.length;
+			else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabButtons.length) % tabButtons.length;
+			else if (e.key === 'Home') nextIdx = 0;
+			else if (e.key === 'End') nextIdx = tabButtons.length - 1;
+			if (nextIdx >= 0) {
 				e.preventDefault();
-				triggerGenerate();
+				switchTab(tabButtons[nextIdx].dataset.tab);
+				tabButtons[nextIdx].focus();
 			}
 		});
-	}
+	});
+	el.stdInput.addEventListener('input', () => { updateStats(); scheduleSaveDraft(); });
+	el.stdInput.addEventListener('keydown', (e) => {
+		if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+			e.preventDefault();
+			triggerGenerate();
+		}
+	});
 	el.modelSelect.addEventListener('change', () => {
 		updateStats();
 		Client.sendBg({ type: 'SAVE_SETTINGS', settings: { model: el.modelSelect.value } });
@@ -1702,46 +1489,21 @@
 		Client.sendBg({ type: 'SAVE_SETTINGS', settings: { autoApplyOnGenerate: el.autoApplyChk.checked } });
 	});
 	el.collapseInBtn.addEventListener('click', () => setInputCollapsed(!state.inputCollapsed));
-	el.addTacBtn.addEventListener('click', () => {
-		const maxN = state.tacEntries.reduce((m, t) => Math.max(m, Number(t.num) || 0), 0);
-		state.tacEntries.push({ num: Math.min(99, maxN + 1), text: '' });
-		renderTacInputs();
-		updateStats();
-		scheduleSaveDraft();
-	});
 	el.pullMdtBtn.addEventListener('click', handlePullFromMdt);
 	el.presetIdBtn.addEventListener('click', () => {
-		if (state.reportMode === '90') {
-			el.robMainInput.value = Constants.PRESET_90_ID.main;
-			state.tacEntries = Constants.PRESET_90_ID.tacs.map((t, i) => ({ num: i + 1, text: t }));
-			renderTacInputs();
-		} else {
-			el.stdInput.value = Constants.PRESET_ID_USER;
-		}
+		el.stdInput.value = Constants.PRESET_ID_USER;
 		setInputCollapsed(false);
 		updateStats();
 		scheduleSaveDraft();
 	});
 	el.presetEnBtn.addEventListener('click', () => {
-		if (state.reportMode === '90') {
-			el.robMainInput.value = Constants.PRESET_90_EN.main;
-			state.tacEntries = Constants.PRESET_90_EN.tacs.map((t, i) => ({ num: i + 1, text: t }));
-			renderTacInputs();
-		} else {
-			el.stdInput.value = Constants.PRESET_EN_USER;
-		}
+		el.stdInput.value = Constants.PRESET_EN_USER;
 		setInputCollapsed(false);
 		updateStats();
 		scheduleSaveDraft();
 	});
 	el.clearInBtn.addEventListener('click', () => {
-		if (state.reportMode === '90') {
-			el.robMainInput.value = '';
-			state.tacEntries = [{ num: 1, text: '' }, { num: 2, text: '' }, { num: 3, text: '' }];
-			renderTacInputs();
-		} else {
-			el.stdInput.value = '';
-		}
+		el.stdInput.value = '';
 		updateStats();
 		scheduleSaveDraft();
 	});
@@ -1759,7 +1521,10 @@
 	document.querySelectorAll('[data-refine-toggle]').forEach(btn => {
 		btn.addEventListener('click', () => {
 			const bar = document.querySelector(`[data-refine-bar="${btn.dataset.refineToggle}"]`);
-			if (bar) bar.hidden = !bar.hidden;
+			if (bar) {
+				bar.hidden = !bar.hidden;
+				btn.setAttribute('aria-expanded', bar.hidden ? 'false' : 'true');
+			}
 		});
 	});
 	document.querySelectorAll('[data-copy-sec]').forEach(btn => {
@@ -1783,6 +1548,7 @@
 		el.diffPane.hidden = !state.diffMode;
 		el.diffToggleBtn.textContent = state.diffMode ? tr('previewView') : tr('diffView');
 		el.diffToggleBtn.classList.toggle('tk-btn-active', state.diffMode);
+		el.diffToggleBtn.setAttribute('aria-pressed', state.diffMode ? 'true' : 'false');
 		if (state.diffMode) renderDiffPane();
 	});
 	el.copyAllBtn.addEventListener('click', () => {
@@ -1823,7 +1589,11 @@
 		const chip = e.target.closest('[data-filter]');
 		if (!chip) return;
 		state.histFilter = chip.dataset.filter;
-		el.histFilters.querySelectorAll('.tk-chip').forEach(c => c.classList.toggle('on', c === chip));
+		el.histFilters.querySelectorAll('.tk-chip').forEach(c => {
+			const isOn = c === chip;
+			c.classList.toggle('on', isOn);
+			c.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+		});
 		renderHistory();
 	});
 	el.clearHistBtn.addEventListener('click', async () => {
@@ -1848,18 +1618,18 @@
 		const btn = e.target.closest('[data-uilang]');
 		if (!btn) return;
 		state.settings.uiLang = btn.dataset.uilang === 'en' ? 'en' : 'id';
-		el.uiLangSeg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.uilang === state.settings.uiLang));
+		el.uiLangSeg.querySelectorAll('button').forEach(b => {
+			const isOn = b.dataset.uilang === state.settings.uiLang;
+			b.classList.toggle('on', isOn);
+			b.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+		});
 		applyTranslations();
 		renderKeyManager();
 		renderHistory();
 		Client.sendBg({ type: 'SAVE_SETTINGS', settings: { uiLang: state.settings.uiLang } });
 	});
-	el.setExecMode.addEventListener('change', () => {
-		el.proxyWrap.hidden = el.setExecMode.value !== 'php-proxy';
-		setSettingsDirty(true);
-	});
 	for (const inputEl of [
-		el.setProxyUrl, el.setAutoJoin, el.setStreamEdit, el.setAutoFillSuspects, el.setAutoLeave, el.setStrictMin,
+		el.setAutoJoin, el.setStreamEdit, el.setAutoFillSuspects, el.setAutoLeave, el.setStrictMin,
 		el.profRank, el.profName, el.profBadge, el.profCallsign, el.profDept
 	]) {
 		inputEl.addEventListener('input', () => setSettingsDirty(true));
@@ -1892,6 +1662,7 @@
 	el.toggleRevealBtn.addEventListener('click', () => {
 		state.revealKeys = !state.revealKeys;
 		el.toggleRevealBtn.textContent = state.revealKeys ? tr('hideKeys') : tr('revealKeys');
+		el.toggleRevealBtn.setAttribute('aria-pressed', state.revealKeys ? 'true' : 'false');
 		el.addKeyInput.type = state.revealKeys ? 'text' : 'password';
 		renderKeyManager();
 	});
@@ -1904,8 +1675,6 @@
 		}
 		state.activeKeyId = resolveEffectiveActiveId();
 		return {
-			executionMode: el.setExecMode.value,
-			phpProxyUrl: el.setProxyUrl.value.trim(),
 			apiKeys: state.draftKeys,
 			activeKeyId: state.activeKeyId,
 			autoJoinEditor: el.setAutoJoin.checked,
@@ -1928,13 +1697,6 @@
 
 	el.saveSettingsBtn.addEventListener('click', async () => {
 		const candidate = gatherSettingsForm();
-		if (candidate.executionMode === 'php-proxy') {
-			const granted = await Client.ensureHostPermissionIfProxy('php-proxy', candidate.phpProxyUrl);
-			if (!granted) {
-				el.settingsMsg.textContent = 'Host permission denied or invalid URL.';
-				return;
-			}
-		}
 		const res = await Client.sendBg({ type: 'SAVE_SETTINGS', settings: candidate });
 		if (res?.ok && res.settings) {
 			applySettingsToUi(res.settings, res.promptOverhead, { fromStorageEvent: false });
@@ -1950,7 +1712,7 @@
 		el.settingsMsg.textContent = 'Testing all keys...';
 		const res = await Client.sendBg({
 			type: 'TEST_CONNECTION',
-			settings: { ...candidate, executionMode: 'direct' },
+			settings: candidate,
 			testAll: true
 		});
 		state.keyHealth.clear();
@@ -1960,22 +1722,6 @@
 			}
 		}
 		renderKeyManager();
-		el.settingsMsg.textContent = res?.message || (res?.ok ? 'Connected' : 'Failed');
-	});
-
-	el.testProxyBtn.addEventListener('click', async () => {
-		const candidate = gatherSettingsForm();
-		const granted = await Client.ensureHostPermissionIfProxy('php-proxy', candidate.phpProxyUrl);
-		if (!granted) {
-			el.settingsMsg.textContent = 'Host permission denied or invalid URL.';
-			return;
-		}
-		el.settingsMsg.textContent = 'Testing PHP endpoint...';
-		const res = await Client.sendBg({
-			type: 'TEST_CONNECTION',
-			settings: { ...candidate, executionMode: 'php-proxy' },
-			testAll: false
-		});
 		el.settingsMsg.textContent = res?.message || (res?.ok ? 'Connected' : 'Failed');
 	});
 

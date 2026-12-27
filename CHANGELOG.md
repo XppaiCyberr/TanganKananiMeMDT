@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0 — 2026-12-28
+
+### Tangan Kanan MDT Rebrand, UI/UX Pro Max & Streamlined Architecture
+- **Rebrand & Cleaner Status Chrome:** Rebranded to **Tangan Kanan MDT**, unified status badges to `Ready`, and removed status dots across the Side Panel, Options page, injected MDT bar, and Toast notifications.
+- **UI/UX Pro Max Overhaul:** Introduced shared tactical design tokens (`src/shared/tokens.css`) with WCAG AA 4.5:1+ dark-mode contrast, unified 1.75px-stroke SVG icons, semantic heading/ARIA tablist landmarks with keyboard navigation, visible `<label for>` pairs, 3-tier CTA hierarchy, custom `<select>` chevrons, tabular numerals, responsive Options layout, and `prefers-reduced-motion` support.
+- **Concise RS & PC Prompt Refinement:** Tightened `Reasonable Suspicion` and `Probable Cause` prompts and few-shots to strictly 1–2 short sentences focused on the core legal trigger/arrest basis (leaving pursuit progression, medical care, and transport/booking exclusively to `Narrative`), reducing fixed input prompt overhead by ~11%.
+- **Streamlined Direct-Only Engine:** Removed the legacy PHP backend proxy (`generate.php`) along with `localhost` / `127.0.0.1` and `optional_host_permissions`, and removed the 90 (Robbery) / Multi-TAC mode UI and prompts.
+- **Support Link:** Added a compact BagiBagi support button (`https://bagibagi.co/xppaicyberr`) to the Side Panel header and injected MDT inline bar.
+
 ## 1.2.0 — 2026-12-23
 
 ### Chrome Sidebar & Processed Suspect Auto-Fill

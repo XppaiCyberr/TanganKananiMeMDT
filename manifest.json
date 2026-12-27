@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Tangan Kanan XPP — MDT Auto-Editor",
-  "version": "1.2.0",
+  "name": "Tangan Kanan MDT — Auto-Editor",
+  "version": "1.3.0",
   "description": "Auto-complete Reasonable Suspicion, Probable Cause, and 5W+1H Narrative directly inside iMe MDT.",
   "icons": {
     "16": "assets/icons/icon16.png",
@@ -17,13 +17,7 @@
   "host_permissions": [
     "https://mdt.imeroleplay.com/*",
     "https://openrouter.ai/*",
-    "https://api.groq.com/*",
-    "http://localhost/*",
-    "http://127.0.0.1/*"
-  ],
-  "optional_host_permissions": [
-    "https://*/*",
-    "http://*/*"
+    "https://api.groq.com/*"
   ],
   "background": {
     "service_worker": "src/background/service-worker.js"
@@ -32,7 +26,7 @@
     "default_path": "src/sidepanel/sidepanel.html"
   },
   "action": {
-    "default_title": "Open Tangan Kanan XPP Sidebar",
+    "default_title": "Open Tangan Kanan MDT Sidebar",
     "default_icon": {
       "16": "assets/icons/icon16.png",
       "32": "assets/icons/icon32.png",
@@ -52,7 +46,7 @@
       "suggested_key": {
         "default": "Alt+Shift+K"
       },
-      "description": "Open Tangan Kanan XPP Sidebar"
+      "description": "Open Tangan Kanan MDT Sidebar"
     }
   },
   "content_scripts": [

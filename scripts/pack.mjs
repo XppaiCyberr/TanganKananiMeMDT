@@ -7,7 +7,7 @@ const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'u
 const version = manifest.version || '1.0.0';
 const distDir = path.join(ROOT, 'dist');
 const stageDir = path.join(distDir, `stage-${version}`);
-const outZip = path.join(distDir, `tangan-kanan-xpp-v${version}.zip`);
+const outZip = path.join(distDir, `tangan-kanan-mdt-v${version}.zip`);
 
 const INCLUDE_PATHS = ['manifest.json', 'assets', 'src'];
 

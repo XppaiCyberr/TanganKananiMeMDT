@@ -2,134 +2,153 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<title>Tangan Kanan XPP — Extension Options</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tangan Kanan MDT — Extension Options</title>
+<link rel="stylesheet" href="../shared/tokens.css">
 <link rel="stylesheet" href="options.css">
 </head>
 <body class="options-page">
-<header class="head">
-	<div class="brand">
-		<span class="dot"></span>
-		<span>Tangan Kanan XPP — Settings</span>
-	</div>
-	<div class="row">
-		<span class="pill" id="unsavedPill" hidden style="color:#e3b341;border-color:rgba(210,153,34,0.45);">unsaved</span>
-		<div class="seg" id="uiLangSeg" aria-label="Interface Language">
-			<button type="button" class="seg-btn on" data-uilang="id">ID</button>
-			<button type="button" class="seg-btn" data-uilang="en">EN</button>
+<div class="options-shell">
+	<header class="head">
+		<div class="brand">
+			<h1 class="brand-title">Tangan Kanan MDT — Settings</h1>
 		</div>
-		<span class="pill" id="statusPill" aria-live="polite">ready</span>
-	</div>
-</header>
-
-<main class="main">
-	<section class="card">
-		<div class="card-title">
-			<span id="execSectionTitle">AI Provider &amp; Execution Mode</span>
-			<span class="muted" id="activeKeyBadge">no keys</span>
-		</div>
-
-		<select class="ctrl" id="execMode">
-			<option value="direct">Direct AI API (Standalone — OpenRouter &amp; Groq)</option>
-			<option value="php-proxy">PHP Backend Proxy (generate.php)</option>
-		</select>
-
-		<div class="grid-2">
-			<div>
-				<span class="hint">Default Model</span>
-				<select class="ctrl" id="modelSelect">
-					<option value="auto">Auto (Gemma 4 31B &rarr; Groq failover)</option>
-					<option value="openrouter:google/gemma-4-31b-it">OpenRouter: Gemma 4 31B</option>
-					<option value="groq:qwen/qwen3.8-27b">Groq: Qwen 3.8 27B</option>
-				</select>
-			</div>
-			<div>
-				<span class="hint">Default Output Language</span>
-				<select class="ctrl" id="langSelect">
-					<option value="auto">Auto Detect (ID / EN)</option>
-					<option value="id">Bahasa Indonesia</option>
-					<option value="en">English</option>
-				</select>
-			</div>
-		</div>
-
-		<div id="proxyWrap" class="stack" hidden>
-			<span class="hint">PHP Backend URL (<code>generate.php</code>)</span>
-			<div class="row">
-				<input type="url" class="ctrl" id="phpProxyUrl" style="flex:1;" placeholder="http://localhost:8000/generate.php">
-				<button type="button" class="btn btn-sm" id="testProxyBtn">Test Endpoint</button>
-			</div>
-		</div>
-	</section>
-
-	<section class="card">
-		<div class="card-title">
-			<span id="keySectionTitle">Stream-Safe API Key Manager</span>
-			<div class="row">
-				<button type="button" class="btn btn-sm" id="toggleRevealBtn">Reveal</button>
-				<button type="button" class="btn btn-sm" id="rollKeyBtn">Rotate Key</button>
-				<button type="button" class="btn btn-sm" id="testAllBtn">Test All Keys</button>
-			</div>
-		</div>
-
 		<div class="row">
-			<input type="password" class="ctrl" id="addKeyInput" style="flex:1;" placeholder="Paste OpenRouter (sk-or-...) or Groq (gsk_...) key(s)..." autocomplete="off" spellcheck="false">
-			<button type="button" class="btn btn-sm btn-primary" id="addKeyBtn">Add Key</button>
-		</div>
-
-		<div id="keyList" class="stack"></div>
-
-		<div class="row between">
-			<span class="hint" id="keySectionHint">Keys are masked by default to stay safe on Twitch/YouTube/Discord screen-share. Reveal is only available on this trusted Options page.</span>
-			<div class="row">
-				<a class="link-inline" href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer">OpenRouter Keys ↗</a>
-				<a class="link-inline" href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Groq Keys ↗</a>
+			<span class="pill warn" id="unsavedPill" hidden>unsaved</span>
+			<div class="seg" id="uiLangSeg" role="group" aria-label="Interface Language">
+				<button type="button" class="seg-btn on" data-uilang="id" aria-pressed="true">ID</button>
+				<button type="button" class="seg-btn" data-uilang="en" aria-pressed="false">EN</button>
 			</div>
+			<span class="pill" id="statusPill" role="status" aria-live="polite" aria-atomic="true">Ready</span>
 		</div>
-	</section>
+	</header>
 
-	<section class="card">
-		<div class="card-title">
-			<span id="profileSectionTitle">Officer Profile (Optional)</span>
-		</div>
-		<div class="grid-2">
-			<input type="text" class="ctrl" id="profRank" placeholder="Rank (e.g. Deputy)">
-			<input type="text" class="ctrl" id="profName" placeholder="Name (e.g. Mat Anee)">
-			<input type="text" class="ctrl" id="profBadge" placeholder="Badge # (e.g. #4021)">
-			<input type="text" class="ctrl" id="profCallsign" placeholder="Callsign (e.g. 62-KING-002)">
-		</div>
-		<input type="text" class="ctrl" id="profDept" placeholder="Department (e.g. BCSO / Alta PD)">
-		<span class="hint" id="profileSectionHint">Automatically injected into AI prompts so you don't have to re-type your own identity in every report.</span>
-	</section>
+	<main class="main">
+		<section class="card" aria-labelledby="execSectionTitle">
+			<div class="card-title">
+				<h2 class="card-heading" id="execSectionTitle">AI Provider &amp; Defaults</h2>
+				<span class="muted num" id="activeKeyBadge">no keys</span>
+			</div>
 
-	<section class="card">
-		<div class="card-title">
-			<span id="behaviorSectionTitle">iMe MDT Auto-Edit &amp; Panel Behavior</span>
-		</div>
-		<label class="check"><input type="checkbox" id="autoJoinChk"> <span id="lblAutoJoin">Auto-click "Join Editor" when MDT Description is Read-only</span></label>
-		<label class="check"><input type="checkbox" id="autoApplyChk"> <span id="lblAutoApply">Auto-fill Reasonable Suspicion, Probable Cause &amp; Narrative right after generating</span></label>
-		<label class="check"><input type="checkbox" id="streamEditChk"> <span id="lblStreamEdit">Stream edits live into MDT while generating</span></label>
-		<label class="check"><input type="checkbox" id="autoFillSuspectsChk"> <span id="lblAutoFillSuspects">Auto-fill Processed Suspect from Criminals during Auto-Complete</span></label>
-		<label class="check"><input type="checkbox" id="autoLeaveChk"> <span id="lblAutoLeave">Auto-click "Leave" after writing to MDT (keep unchecked to review before leaving)</span></label>
-		<label class="check"><input type="checkbox" id="strictMinChk"> <span id="lblStrictMin">Enforce strict 80-word minimum in Direct AI mode (always enforced by PHP backend)</span></label>
-	</section>
+			<div class="grid-2">
+				<div class="field">
+					<label class="field-label" for="modelSelect">Default Model</label>
+					<select class="ctrl ctrl-select" id="modelSelect">
+						<option value="auto">Auto (Gemma 4 31B &rarr; Groq failover)</option>
+						<option value="openrouter:google/gemma-4-31b-it">OpenRouter: Gemma 4 31B</option>
+						<option value="groq:qwen/qwen3.8-27b">Groq: Qwen 3.8 27B</option>
+					</select>
+				</div>
+				<div class="field">
+					<label class="field-label" for="langSelect">Default Output Language</label>
+					<select class="ctrl ctrl-select" id="langSelect">
+						<option value="auto">Auto Detect (ID / EN)</option>
+						<option value="id">Bahasa Indonesia</option>
+						<option value="en">English</option>
+					</select>
+				</div>
+			</div>
+		</section>
 
-	<section class="card">
-		<div class="card-title">
-			<span>Keyboard Shortcuts &amp; Quick Guide</span>
-		</div>
-		<div class="hint">
-			<span class="kbd">Alt+Shift+A</span> 1-Click Auto-Complete on active MDT incident &nbsp;&middot;&nbsp;
-			<span class="kbd">Alt+Shift+K</span> Open Tangan Kanan XPP Chrome Sidebar &nbsp;&middot;&nbsp;
-			<span class="kbd">Ctrl+Enter</span> Generate inside Sidebar<br>
-			You can also click the extension icon in Chrome's toolbar to toggle the Sidebar. Customize global shortcuts anytime at <code>chrome://extensions/shortcuts</code>.
-		</div>
-	</section>
+		<section class="card" aria-labelledby="keySectionTitle">
+			<div class="card-title">
+				<h2 class="card-heading" id="keySectionTitle">Stream-Safe API Key Manager</h2>
+				<div class="row">
+					<button type="button" class="btn btn-sm" id="toggleRevealBtn" aria-pressed="false">Reveal</button>
+					<button type="button" class="btn btn-sm" id="rollKeyBtn">Rotate Key</button>
+					<button type="button" class="btn btn-sm" id="testAllBtn">Test All Keys</button>
+				</div>
+			</div>
 
-	<div class="row between">
-		<span class="muted" id="saveMsg" aria-live="polite"></span>
-		<button type="button" class="btn btn-primary" id="saveBtn">Save Settings</button>
-	</div>
-</main>
+			<div class="field">
+				<label class="sr-only" for="addKeyInput">Add OpenRouter or Groq API Key</label>
+				<div class="row">
+					<input type="password" class="ctrl grow" id="addKeyInput" placeholder="Paste OpenRouter (sk-or-...) or Groq (gsk_...) key(s)..." autocomplete="off" spellcheck="false">
+					<button type="button" class="btn btn-sm btn-accent" id="addKeyBtn">Add Key</button>
+				</div>
+			</div>
+
+			<div id="keyList" class="stack"></div>
+
+			<div class="row between">
+				<p class="hint" id="keySectionHint">Keys are masked by default to stay safe on Twitch/YouTube/Discord screen-share. Reveal is only available on this trusted Options page.</p>
+				<div class="row nowrap">
+					<a class="link-inline" href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer">
+						<span>OpenRouter Keys</span>
+						<svg class="tk-ico tk-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+					</a>
+					<a class="link-inline" href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">
+						<span>Groq Keys</span>
+						<svg class="tk-ico tk-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+					</a>
+				</div>
+			</div>
+		</section>
+
+		<section class="card" aria-labelledby="profileSectionTitle">
+			<div class="card-title">
+				<h2 class="card-heading" id="profileSectionTitle">Officer Profile (Optional)</h2>
+			</div>
+			<div class="grid-2">
+				<div class="field">
+					<label class="field-label" for="profRank">Rank</label>
+					<input type="text" class="ctrl" id="profRank" placeholder="Deputy" autocomplete="organization-title">
+				</div>
+				<div class="field">
+					<label class="field-label" for="profName">Name</label>
+					<input type="text" class="ctrl" id="profName" placeholder="Mat Anee" autocomplete="name">
+				</div>
+				<div class="field">
+					<label class="field-label" for="profBadge">Badge #</label>
+					<input type="text" class="ctrl" id="profBadge" placeholder="#4021">
+				</div>
+				<div class="field">
+					<label class="field-label" for="profCallsign">Callsign</label>
+					<input type="text" class="ctrl" id="profCallsign" placeholder="62-KING-002">
+				</div>
+			</div>
+			<div class="field">
+				<label class="field-label" for="profDept">Department</label>
+				<input type="text" class="ctrl" id="profDept" placeholder="BCSO / Alta PD" autocomplete="organization">
+			</div>
+			<p class="hint" id="profileSectionHint">Automatically injected into AI prompts so you don't have to re-type your own identity in every report.</p>
+		</section>
+
+		<section class="card" aria-labelledby="behaviorSectionTitle">
+			<div class="card-title">
+				<h2 class="card-heading" id="behaviorSectionTitle">iMe MDT Auto-Edit &amp; Panel Behavior</h2>
+			</div>
+			<label class="check"><input type="checkbox" id="autoJoinChk"> <span id="lblAutoJoin">Auto-click "Join Editor" when MDT Description is Read-only</span></label>
+			<label class="check"><input type="checkbox" id="autoApplyChk"> <span id="lblAutoApply">Auto-fill Reasonable Suspicion, Probable Cause &amp; Narrative right after generating</span></label>
+			<label class="check"><input type="checkbox" id="streamEditChk"> <span id="lblStreamEdit">Stream edits live into MDT while generating</span></label>
+			<label class="check"><input type="checkbox" id="autoFillSuspectsChk"> <span id="lblAutoFillSuspects">Auto-fill Processed Suspect from Criminals during Auto-Complete</span></label>
+			<label class="check"><input type="checkbox" id="autoLeaveChk"> <span id="lblAutoLeave">Auto-click "Leave" after writing to MDT (keep unchecked to review before leaving)</span></label>
+			<label class="check"><input type="checkbox" id="strictMinChk"> <span id="lblStrictMin">Enforce strict 80-word minimum before generating</span></label>
+		</section>
+
+		<section class="card" aria-labelledby="shortcutsSectionTitle">
+			<div class="card-title">
+				<h2 class="card-heading" id="shortcutsSectionTitle">Keyboard Shortcuts &amp; Quick Guide</h2>
+			</div>
+			<dl class="kbd-grid">
+				<dt><kbd class="kbd">Alt+Shift+A</kbd></dt>
+				<dd>1-Click Auto-Complete on active MDT incident</dd>
+				<dt><kbd class="kbd">Alt+Shift+K</kbd></dt>
+				<dd>Open Tangan Kanan MDT Chrome Sidebar</dd>
+				<dt><kbd class="kbd">Ctrl+Enter</kbd></dt>
+				<dd>Generate report inside Sidebar</dd>
+			</dl>
+			<p class="hint">
+				You can also click the extension icon in Chrome's toolbar to toggle the Sidebar. Customize global shortcuts anytime at <code>chrome://extensions/shortcuts</code>.
+			</p>
+		</section>
+
+		<footer class="save-bar">
+			<span class="muted" id="saveMsg" role="status" aria-live="polite"></span>
+			<button type="button" class="btn btn-primary" id="saveBtn">Save Settings</button>
+		</footer>
+	</main>
+</div>
 
 <script src="../shared/constants.js"></script>
 <script src="../shared/ai-engine.js"></script>

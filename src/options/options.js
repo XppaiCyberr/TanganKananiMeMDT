@@ -5,6 +5,11 @@
 	const Policy = globalThis.TKSettingsPolicy;
 	const $ = id => document.getElementById(id);
 
+	const ICONS = {
+		check: '<svg class="tk-ico tk-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
+		x: '<svg class="tk-ico tk-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'
+	};
+
 	let draftKeys = [];
 	let activeKeyId = '';
 	let storedSummariesById = new Map();
@@ -47,10 +52,6 @@
 		pill.className = `pill ${kind}`.trim();
 	}
 
-	function syncProxyVisibility() {
-		$('proxyWrap').hidden = $('execMode').value !== 'php-proxy';
-	}
-
 	function resolveEffectiveActiveId() {
 		if (!draftKeys.length) return '';
 		if (activeKeyId && draftKeys.some(k => Policy.keyFingerprint(k) === activeKeyId)) {
@@ -78,7 +79,7 @@
 		updateActiveBadge();
 
 		if (!draftKeys.length) {
-			list.innerHTML = `<div class="hint">${tr('noKeysYet')}</div>`;
+			list.innerHTML = `<div class="empty-box">${tr('noKeysYet')}</div>`;
 			return;
 		}
 
@@ -124,12 +125,15 @@
 			if (health) {
 				const hTag = document.createElement('span');
 				hTag.className = `tag ${health.ok ? 'ok' : 'err'}`;
-				hTag.textContent = `${health.ok ? '✓' : '✗'} ${health.message}`;
+				hTag.innerHTML = health.ok ? ICONS.check : ICONS.x;
+				const txt = document.createElement('span');
+				txt.textContent = health.message;
+				hTag.appendChild(txt);
 				left.appendChild(hTag);
 			}
 
 			const right = document.createElement('div');
-			right.className = 'row';
+			right.className = 'row nowrap';
 			if (!isActive) {
 				const setBtn = document.createElement('button');
 				setBtn.type = 'button';
@@ -151,9 +155,10 @@
 
 			const rmBtn = document.createElement('button');
 			rmBtn.type = 'button';
-			rmBtn.className = 'btn btn-sm btn-danger';
-			rmBtn.textContent = '×';
+			rmBtn.className = 'btn btn-sm btn-icon btn-danger';
+			rmBtn.setAttribute('aria-label', `Remove API key ${idx + 1}`);
 			rmBtn.title = tr('remove');
+			rmBtn.innerHTML = ICONS.x;
 			rmBtn.addEventListener('click', () => {
 				draftKeys.splice(idx, 1);
 				keyHealth.delete(id);
@@ -178,11 +183,9 @@
 		}
 		activeKeyId = resolveEffectiveActiveId();
 		return {
-			executionMode: $('execMode').value,
 			model: $('modelSelect').value,
 			lang: $('langSelect').value,
 			uiLang,
-			phpProxyUrl: $('phpProxyUrl').value.trim(),
 			apiKeys: draftKeys,
 			activeKeyId,
 			autoJoinEditor: $('autoJoinChk').checked,
@@ -202,16 +205,16 @@
 	}
 
 	function applyToForm(s) {
-		$('execMode').value = s.executionMode || 'direct';
 		$('modelSelect').value = s.model || 'auto';
 		$('langSelect').value = s.lang || 'auto';
-		$('phpProxyUrl').value = s.phpProxyUrl || '';
 		draftKeys = [...(s.apiKeys || [])];
 		activeKeyId = s.activeKeyId || (draftKeys.length ? Policy.keyFingerprint(draftKeys[(s.keyIndex || 0) % draftKeys.length]) : '');
 		storedSummariesById = new Map((s.keys || []).map(k => [k.id, k]));
 		uiLang = s.uiLang === 'en' ? 'en' : 'id';
 		$('uiLangSeg').querySelectorAll('button').forEach(b => {
-			b.classList.toggle('on', b.dataset.uilang === uiLang);
+			const isOn = b.dataset.uilang === uiLang;
+			b.classList.toggle('on', isOn);
+			b.setAttribute('aria-pressed', isOn ? 'true' : 'false');
 		});
 		const op = s.officerProfile || {};
 		$('profRank').value = op.rank || '';
@@ -226,7 +229,6 @@
 		$('autoLeaveChk').checked = Boolean(s.autoLeaveAfterApply);
 		$('strictMinChk').checked = Boolean(s.strictMinWords);
 		setDirty(false);
-		syncProxyVisibility();
 		applyTranslations();
 		renderKeyList();
 	}
@@ -240,7 +242,7 @@
 	}
 
 	for (const id of [
-		'execMode', 'modelSelect', 'langSelect', 'phpProxyUrl',
+		'modelSelect', 'langSelect',
 		'profRank', 'profName', 'profBadge', 'profCallsign', 'profDept',
 		'autoJoinChk', 'autoApplyChk', 'streamEditChk', 'autoFillSuspectsChk', 'autoLeaveChk', 'strictMinChk'
 	]) {
@@ -248,14 +250,14 @@
 		$(id).addEventListener('input', () => setDirty(true));
 	}
 
-	$('execMode').addEventListener('change', syncProxyVisibility);
-
 	$('uiLangSeg').addEventListener('click', (e) => {
 		const btn = e.target.closest('[data-uilang]');
 		if (!btn) return;
 		uiLang = btn.dataset.uilang === 'en' ? 'en' : 'id';
 		$('uiLangSeg').querySelectorAll('button').forEach(b => {
-			b.classList.toggle('on', b.dataset.uilang === uiLang);
+			const isOn = b.dataset.uilang === uiLang;
+			b.classList.toggle('on', isOn);
+			b.setAttribute('aria-pressed', isOn ? 'true' : 'false');
 		});
 		setDirty(true);
 		applyTranslations();
@@ -294,6 +296,7 @@
 	$('toggleRevealBtn').addEventListener('click', () => {
 		revealKeys = !revealKeys;
 		$('toggleRevealBtn').textContent = revealKeys ? tr('hideKeys') : tr('revealKeys');
+		$('toggleRevealBtn').setAttribute('aria-pressed', revealKeys ? 'true' : 'false');
 		$('addKeyInput').type = revealKeys ? 'text' : 'password';
 		renderKeyList();
 	});
@@ -315,14 +318,6 @@
 
 	$('saveBtn').addEventListener('click', async () => {
 		const candidate = gatherSettings();
-		if (candidate.executionMode === 'php-proxy') {
-			const granted = await Client.ensureHostPermissionIfProxy(candidate.executionMode, candidate.phpProxyUrl);
-			if (!granted) {
-				$('saveMsg').textContent = 'Host permission denied or invalid URL.';
-				setStatus('error', 'err');
-				return;
-			}
-		}
 		const res = await Client.sendBg({ type: 'SAVE_SETTINGS', settings: candidate });
 		if (res?.ok && res.settings) {
 			applyToForm(res.settings);
@@ -340,7 +335,7 @@
 		$('saveMsg').textContent = 'Testing all API keys...';
 		const res = await Client.sendBg({
 			type: 'TEST_CONNECTION',
-			settings: { ...candidate, executionMode: 'direct' },
+			settings: candidate,
 			testAll: true
 		});
 		keyHealth.clear();
@@ -350,24 +345,6 @@
 			}
 		}
 		renderKeyList();
-		$('saveMsg').textContent = res?.message || (res?.ok ? 'Connected.' : 'Failed.');
-		setStatus(res?.ok ? 'connected' : 'error', res?.ok ? 'ok' : 'err');
-	});
-
-	$('testProxyBtn').addEventListener('click', async () => {
-		const candidate = gatherSettings();
-		$('saveMsg').textContent = 'Testing PHP endpoint...';
-		const granted = await Client.ensureHostPermissionIfProxy('php-proxy', candidate.phpProxyUrl);
-		if (!granted) {
-			$('saveMsg').textContent = 'Host permission denied or invalid URL.';
-			setStatus('error', 'err');
-			return;
-		}
-		const res = await Client.sendBg({
-			type: 'TEST_CONNECTION',
-			settings: { ...candidate, executionMode: 'php-proxy' },
-			testAll: false
-		});
 		$('saveMsg').textContent = res?.message || (res?.ok ? 'Connected.' : 'Failed.');
 		setStatus(res?.ok ? 'connected' : 'error', res?.ok ? 'ok' : 'err');
 	});

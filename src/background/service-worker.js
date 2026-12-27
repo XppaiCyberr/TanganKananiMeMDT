@@ -17,7 +17,6 @@ const {
 } = globalThis.TKConstants;
 
 const {
-	normalizeTacs,
 	buildChatMessages,
 	buildRefineMessages,
 	getPromptTokenOverhead
@@ -124,6 +123,9 @@ async function getRawSettingsAndKeyState() {
 		drawerWidth: Math.min(780, Math.max(420, parseInt(stored.drawerWidth, 10) || DEFAULT_SETTINGS.drawerWidth)),
 		officerProfile: Policy.normalizeOfficerProfile(stored.officerProfile)
 	};
+	delete settings.executionMode;
+	delete settings.phpProxyUrl;
+	delete settings.reportMode;
 
 	return {
 		settings,
@@ -148,12 +150,13 @@ async function saveSettingsLocked(partial, isPrivileged) {
 			...filtered
 		};
 		merged.apiKeys = normalizeKeyList(merged.apiKeys);
-		merged.phpProxyUrl = String(merged.phpProxyUrl || '').trim();
-		merged.executionMode = merged.executionMode === 'php-proxy' ? 'php-proxy' : 'direct';
 		merged.uiLang = merged.uiLang === 'en' ? 'en' : 'id';
 		merged.drawerDocked = merged.drawerDocked !== false;
 		merged.drawerWidth = Math.min(780, Math.max(420, parseInt(merged.drawerWidth, 10) || DEFAULT_SETTINGS.drawerWidth));
 		merged.officerProfile = Policy.normalizeOfficerProfile(merged.officerProfile);
+		delete merged.executionMode;
+		delete merged.phpProxyUrl;
+		delete merged.reportMode;
 
 		// Keep keyIndex out of tk_ext_settings so rotation never triggers settings resets (B3)
 		const nextKeyStateInput = {
@@ -272,7 +275,6 @@ async function saveHistoryItem(entry) {
 			incidentId: String(entry.incidentId || ''),
 			incidentUrl: String(entry.incidentUrl || ''),
 			incidentTitle: String(entry.incidentTitle || ''),
-			reportMode: entry.reportMode === '90' ? '90' : 'standard',
 			lang: String(entry.lang || 'auto'),
 			model: String(entry.model || OPENROUTER_MODEL),
 			input: String(entry.input || ''),
@@ -326,15 +328,7 @@ async function saveDraft(incidentKey, draft) {
 		const data = await chrome.storage.local.get(STORAGE_DRAFTS_KEY);
 		const map = { ...(data?.[STORAGE_DRAFTS_KEY] || {}) };
 		map[key] = {
-			reportMode: draft?.reportMode === '90' ? '90' : 'standard',
 			standardText: String(draft?.standardText || ''),
-			robberyMain: String(draft?.robberyMain || ''),
-			tacs: Array.isArray(draft?.tacs)
-				? draft.tacs.slice(0, 20).map((t, i) => ({
-					num: Math.max(1, Math.min(99, parseInt(t?.num, 10) || (i + 1))),
-					text: String(t?.text || '')
-				}))
-				: [],
 			updatedAt: Date.now()
 		};
 		const keys = Object.keys(map);
@@ -369,69 +363,6 @@ function keepSwAlive() {
 	try {
 		chrome.runtime.getPlatformInfo?.(() => {});
 	} catch (_) {}
-}
-
-async function checkProxyOriginPermission(urlStr) {
-	let parsed;
-	try {
-		parsed = new URL(urlStr);
-	} catch (_) {
-		throw new Error('PHP Backend URL tidak valid. Gunakan format lengkap, misal http://localhost:8000/generate.php');
-	}
-	if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
-		return;
-	}
-	const hasPerm = await chrome.permissions.contains({ origins: [`${parsed.origin}/*`] });
-	if (!hasPerm) {
-		throw new Error(`Izin akses host untuk ${parsed.origin} belum diberikan. Simpan atau Test URL melalui Popup / Full Options ekstensi terlebih dahulu.`);
-	}
-}
-
-async function runPhpProxyGeneration(payload, settings, emit, signal) {
-	const url = String(settings.phpProxyUrl || '').trim();
-	if (!url) {
-		throw new Error('PHP Backend URL is empty. Set it in Full Options or switch to Direct AI API mode.');
-	}
-	await checkProxyOriginPermission(url);
-
-	const words = countWords(payload.wordSource);
-	if (words < MIN_INPUT_WORDS) {
-		throw new Error(`Minimal ${MIN_INPUT_WORDS} kata diperlukan untuk PHP backend generate.php (saat ini ${words} kata).`);
-	}
-
-	const activeKey = settings.apiKeys.length
-		? settings.apiKeys[settings.keyIndex % settings.apiKeys.length]
-		: '';
-
-	const response = await fetch(url, {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({
-			input: payload.rawInput,
-			reportMode: payload.reportMode,
-			mainInput: payload.mainInput,
-			tacs: payload.tacs,
-			provider: payload.selectedCfg.provider,
-			model: payload.selectedCfg.model,
-			lang: payload.lang,
-			apiKey: activeKey
-		}),
-		signal
-	});
-
-	if (!response.ok) {
-		const errText = await response.text().catch(() => '');
-		throw new Error(`HTTP ${response.status}: ${extractErrorMessage(errText, response.status)}`);
-	}
-
-	return consumeSseResponse({
-		response,
-		defaultModel: payload.selectedCfg.model,
-		provider: 'php-proxy',
-		onEvent: emit,
-		signal,
-		onHeartbeat: keepSwAlive
-	});
 }
 
 async function runDirectMessages({ messages, selectedCfg, settings, maxTokens, emit, signal }) {
@@ -513,9 +444,6 @@ chrome.runtime.onConnect.addListener(port => {
 			const sectionKey = String(msg.sectionKey || '');
 			try {
 				const { settings } = await getRawSettingsAndKeyState();
-				if (settings.executionMode !== 'direct') {
-					throw new Error('Per-section refine membutuhkan Direct AI API mode.');
-				}
 				const selectedCfg = parseSelectedModel(msg.model || settings.model);
 				const messages = buildRefineMessages({
 					sectionLabel: String(msg.sectionLabel || sectionKey || 'Section'),
@@ -576,67 +504,39 @@ chrome.runtime.onConnect.addListener(port => {
 
 		try {
 			const { settings } = await getRawSettingsAndKeyState();
-			const reportMode = msg.reportMode === '90' ? '90' : 'standard';
-			const mainInput = String(msg.mainInput || '').trim();
-			const rawInput = String(msg.input || mainInput || '').trim();
-			const tacs = normalizeTacs(msg.tacs || []);
-			const wordSource = reportMode === '90' && mainInput
-				? [mainInput, ...tacs.map(t => t.text)].filter(Boolean).join(' ')
-				: rawInput;
+			const rawInput = String(msg.input || msg.mainInput || '').trim();
 
 			if (!rawInput) {
 				throw new Error('Incident narrative notes cannot be empty.');
 			}
-			if (reportMode === '90' && !mainInput) {
-				throw new Error('Main Scene (90) notes cannot be empty.');
-			}
-			const words = countWords(wordSource);
+			const words = countWords(rawInput);
 			if (settings.strictMinWords && words < MIN_INPUT_WORDS) {
 				throw new Error(`Minimal ${MIN_INPUT_WORDS} kata diperlukan untuk generate (saat ini ${words} kata).`);
 			}
 
 			const selectedCfg = parseSelectedModel(msg.model || settings.model);
-			const payload = {
-				rawInput,
-				reportMode,
-				mainInput,
-				tacs,
-				lang: String(msg.lang || settings.lang || 'auto'),
-				wordSource,
-				selectedCfg
-			};
+			const lang = String(msg.lang || settings.lang || 'auto');
 
-			let result;
-			if (settings.executionMode === 'php-proxy') {
-				result = await runPhpProxyGeneration(payload, settings, postSafe, activeController.signal);
-			} else {
-				const promptInput = (reportMode === '90' && mainInput) ? mainInput : rawInput;
-				const messages = buildChatMessages(promptInput, payload.lang, reportMode, tacs, {
-					officerProfile: settings.officerProfile,
-					templateMeta: msg.templateMeta || null
-				});
-				result = await runDirectMessages({
-					messages,
-					selectedCfg,
-					settings,
-					maxTokens: computeMaxTokens(reportMode, tacs.length),
-					emit: postSafe,
-					signal: activeController.signal
-				});
-			}
-
-			const historyInput = reportMode === '90'
-				? [`[MAIN SCENE / ROBBERY NOTES]\n${mainInput}`, ...tacs.map(t => `[POV TAC-${t.num} NOTES]\n${t.text}`)].join('\n\n')
-				: rawInput;
+			const messages = buildChatMessages(rawInput, lang, {
+				officerProfile: settings.officerProfile,
+				templateMeta: msg.templateMeta || null
+			});
+			const result = await runDirectMessages({
+				messages,
+				selectedCfg,
+				settings,
+				maxTokens: computeMaxTokens('standard'),
+				emit: postSafe,
+				signal: activeController.signal
+			});
 
 			await saveHistoryItem({
 				incidentId: msg.incidentId || '',
 				incidentUrl: msg.incidentUrl || '',
 				incidentTitle: msg.incidentTitle || '',
-				reportMode,
-				lang: payload.lang,
+				lang,
 				model: result.model,
-				input: historyInput,
+				input: rawInput,
 				output: result.fullOutput
 			});
 
@@ -663,17 +563,6 @@ chrome.runtime.onConnect.addListener(port => {
 
 async function testConnection(settings, testAll = false) {
 	await ensureCooldownsLoaded();
-	if (settings.executionMode === 'php-proxy') {
-		const url = String(settings.phpProxyUrl || '').trim();
-		if (!url) return { ok: false, message: 'PHP Backend URL is empty.' };
-		await checkProxyOriginPermission(url);
-		const res = await fetch(url, { method: 'GET' });
-		if (res.status === 405 || res.ok) {
-			return { ok: true, message: `PHP endpoint reachable (HTTP ${res.status}).` };
-		}
-		return { ok: false, message: `PHP endpoint returned HTTP ${res.status}.` };
-	}
-
 	if (!settings.apiKeys.length) {
 		return { ok: false, message: 'No API key configured.', keyResults: [] };
 	}
@@ -815,7 +704,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 				}
 				case 'TEST_KEYS': {
 					const { settings } = await getRawSettingsAndKeyState();
-					const result = await testConnection({ ...settings, executionMode: 'direct' }, true);
+					const result = await testConnection(settings, true);
 					sendResponse(result);
 					break;
 				}

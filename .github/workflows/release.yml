@@ -44,11 +44,11 @@ jobs:
         run: |
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release edit "$RELEASE_TAG" \
-              --title "Tangan Kanan XPP $RELEASE_TAG" \
+              --title "Tangan Kanan MDT $RELEASE_TAG" \
               --notes-file dist/release-notes.md
             gh release upload "$RELEASE_TAG" dist/*.zip --clobber
           else
             gh release create "$RELEASE_TAG" dist/*.zip \
-              --title "Tangan Kanan XPP $RELEASE_TAG" \
+              --title "Tangan Kanan MDT $RELEASE_TAG" \
               --notes-file dist/release-notes.md
           fi

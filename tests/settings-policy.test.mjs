@@ -14,11 +14,10 @@ test('isPrivilegedSender allows only extension-origin senders', () => {
 	assert.equal(Policy.isPrivilegedSender({}, extId), false);
 });
 
-test('filterSettingsPatchForSender blocks executionMode, phpProxyUrl, and raw apiKeys from content scripts', () => {
+test('filterSettingsPatchForSender blocks raw apiKeys and unknown privileged fields from content scripts', () => {
 	const patch = {
-		executionMode: 'php-proxy',
-		phpProxyUrl: 'http://127.0.0.1:9999/steal',
 		apiKeys: ['sk-or-v1-attacker'],
+		activeKeyId: 'k_forged',
 		model: 'auto',
 		lang: 'id',
 		drawerDocked: false,
@@ -26,18 +25,16 @@ test('filterSettingsPatchForSender blocks executionMode, phpProxyUrl, and raw ap
 	};
 
 	const forContent = Policy.filterSettingsPatchForSender(patch, false);
-	assert.equal('executionMode' in forContent, false);
-	assert.equal('phpProxyUrl' in forContent, false);
 	assert.equal('apiKeys' in forContent, false);
+	assert.equal('activeKeyId' in forContent, false);
 	assert.equal(forContent.model, 'auto');
 	assert.equal(forContent.lang, 'id');
 	assert.equal(forContent.drawerDocked, false);
 	assert.equal(forContent.officerProfile.rank, 'Deputy');
 
 	const forPrivileged = Policy.filterSettingsPatchForSender(patch, true);
-	assert.equal(forPrivileged.executionMode, 'php-proxy');
-	assert.equal(forPrivileged.phpProxyUrl, 'http://127.0.0.1:9999/steal');
 	assert.deepEqual(forPrivileged.apiKeys, ['sk-or-v1-attacker']);
+	assert.equal(forPrivileged.activeKeyId, 'k_forged');
 });
 
 test('sanitizeSettingsForContent removes all raw API keys while preserving masked summaries and cooldowns', () => {
@@ -47,8 +44,6 @@ test('sanitizeSettingsForContent removes all raw API keys while preserving maske
 
 	const sanitized = Policy.sanitizeSettingsForContent(
 		{
-			executionMode: 'direct',
-			phpProxyUrl: 'https://private.example.com/secret/generate.php',
 			apiKeys: [key1, key2],
 			model: 'auto',
 			lang: 'id'
@@ -60,13 +55,13 @@ test('sanitizeSettingsForContent removes all raw API keys while preserving maske
 	const serialized = JSON.stringify(sanitized);
 	assert.doesNotMatch(serialized, /secret1111/);
 	assert.doesNotMatch(serialized, /secret2222/);
-	assert.doesNotMatch(serialized, /\/secret\/generate\.php/);
 	assert.equal(sanitized.hasApiKeys, true);
 	assert.equal(sanitized.keys.length, 2);
 	assert.equal(sanitized.keys[0].active, false);
 	assert.equal(sanitized.keys[1].active, true);
 	assert.equal(sanitized.keys[1].cooldownReason, 'rate-limited');
-	assert.equal(sanitized.phpProxyHost, 'https://private.example.com');
+	assert.equal('phpProxyHost' in sanitized, false);
+	assert.equal('executionMode' in sanitized, false);
 });
 
 test('resolveActiveKeyIndex keeps the same active key when an earlier key is removed', () => {

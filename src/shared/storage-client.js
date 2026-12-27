@@ -71,26 +71,6 @@
 		return `${k.slice(0, prefixLen)}••••${k.slice(-4)}`;
 	}
 
-	async function ensureHostPermissionIfProxy(mode, urlStr) {
-		if (mode !== 'php-proxy' || !urlStr) return true;
-		let parsed;
-		try {
-			parsed = new URL(urlStr);
-		} catch (_) {
-			return false;
-		}
-		if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
-			return true;
-		}
-		if (!chrome?.permissions?.contains || !chrome?.permissions?.request) {
-			return false;
-		}
-		const pattern = `${parsed.origin}/*`;
-		const hasPerm = await chrome.permissions.contains({ origins: [pattern] });
-		if (hasPerm) return true;
-		return chrome.permissions.request({ origins: [pattern] });
-	}
-
 	function countWords(text) {
 		const s = String(text || '').trim();
 		return s ? s.split(/\s+/).length : 0;
@@ -108,19 +88,16 @@
 		return `${sec}s · ${pricing?.label || model}`;
 	}
 
-	function computePromptOverhead(promptOverhead, mode, lang) {
-		const fallback = mode === '90' ? 3200 : 2400;
+	function computePromptOverhead(promptOverhead, lang) {
+		const fallback = 2400;
 		if (!promptOverhead || typeof promptOverhead !== 'object') return fallback;
 		const resolvedLang = lang === 'id' ? 'id' : 'en';
-		if (mode === '90') {
-			return Number(promptOverhead[90]?.[resolvedLang]) || fallback;
-		}
 		return Number(promptOverhead[resolvedLang]) || fallback;
 	}
 
 	const I18N = {
 		id: {
-			ready: 'siap',
+			ready: 'Ready',
 			generating: 'membuat...',
 			refining: 'merevisi...',
 			streamingMdt: 'streaming ke MDT...',
@@ -151,8 +128,6 @@
 			expand: 'Buka',
 			draftSaved: 'draft tersimpan',
 			stdPlaceholder: 'Tulis catatan patroli singkat di sini, atau klik Tarik MDT untuk mengambil dari halaman incident...',
-			robMainPlaceholder: 'Main Scene 90: waktu, lokasi bank/toko, unit terlibat, kendaraan, sandera, negosiasi, hasil...',
-			addTac: '+ Tambah TAC',
 			remove: 'Hapus',
 			autoFillChk: 'Otomatis isi MDT setelah generate',
 			generateFill: 'Generate & Isi MDT',
@@ -184,8 +159,6 @@
 			clearHistory: 'Hapus Semua',
 			confirmClearHistory: 'Yakin Hapus?',
 			filterAll: 'Semua',
-			filterStd: 'Standard',
-			filter90: '90',
 			filterIncident: 'Incident Ini',
 			filterPinned: 'Disematkan',
 			emptyHistory: 'Belum ada riwayat laporan yang cocok.',
@@ -195,10 +168,6 @@
 			del: 'Hapus',
 			preview: 'Lihat',
 			hide: 'Tutup',
-			execMode: 'Mode Eksekusi',
-			execDirect: 'Direct AI API (OpenRouter / Groq)',
-			execProxy: 'PHP Backend Proxy (generate.php)',
-			execHint: 'Pengaturan mode eksekusi & URL proxy hanya bisa diubah di halaman Full Options demi keamanan.',
 			keyManagerTitle: 'API Keys (Aman untuk Stream)',
 			testAllKeys: 'Tes Semua Key',
 			rotateKey: 'Rotasi Key',
@@ -210,14 +179,13 @@
 			keyActiveBadge: 'Aktif',
 			setActive: 'Aktifkan',
 			keyHint: 'Key mentah tidak pernah dikirim ke halaman MDT. Pengungkapan (Reveal) hanya tersedia di Full Options.',
-			proxyTitle: 'PHP Proxy Endpoint',
 			openFullOptions: 'Buka Full Options',
 			behaviorTitle: 'Perilaku Auto-Edit MDT',
 			optAutoJoin: 'Otomatis klik "Join Editor" saat Read-only',
 			optStreamEdit: 'Stream hasil secara live ke MDT saat generate',
 			optAutoFillSuspects: 'Otomatis isi Processed Suspect dari bagian Criminals saat Auto-Complete',
 			optAutoLeave: 'Otomatis klik "Leave" setelah mengisi laporan',
-			optStrictMin: 'Wajib minimal 80 kata pada Direct mode',
+			optStrictMin: 'Wajib minimal 80 kata sebelum generate',
 			suspectsTitle: 'Processed Suspect (dari Criminals)',
 			suspectsEmpty: 'Belum ada suspect di bagian Criminals pada halaman MDT ini.',
 			suspectsProcessedBy: 'Diproses oleh:',
@@ -245,10 +213,11 @@
 			inlinePanel: 'TK Panel',
 			inlineNeedKey: 'Setup Key',
 			inlineEmpty: 'Catatan kosong',
+			supportLabel: 'Dukung',
+			supportTitle: 'Dukung pengembangan Tangan Kanan MDT di BagiBagi',
 			diffEmpty: 'Tidak ada perbedaan atau belum ada isi MDT pembanding.',
 			toastNoKey: 'Belum ada API key OpenRouter / Groq.',
 			toastSetupKey: 'Setup API Key',
-			toastNoProxy: 'URL PHP generate.php belum diisi.',
 			toastOpenSettings: 'Buka Pengaturan',
 			toastStreaming: 'Streaming Reasonable Suspicion, Probable Cause & Narrative ke MDT...',
 			toastGenerating: 'Membuat Reasonable Suspicion, Probable Cause & Narrative...',
@@ -283,7 +252,7 @@
 			popupOpenIncidentHint: 'Buka salah satu incident (contoh: /incident/19559) untuk menggunakan Auto-Complete.'
 		},
 		en: {
-			ready: 'ready',
+			ready: 'Ready',
 			generating: 'generating...',
 			refining: 'refining...',
 			streamingMdt: 'streaming to MDT...',
@@ -314,8 +283,6 @@
 			expand: 'Expand',
 			draftSaved: 'draft saved',
 			stdPlaceholder: 'Write rough patrol notes here, or click Pull MDT to import from the incident page...',
-			robMainPlaceholder: 'Main Scene 90: time, bank/store location, responding units, vehicles, hostages, negotiation, outcome...',
-			addTac: '+ Add TAC',
 			remove: 'Remove',
 			autoFillChk: 'Auto-fill MDT after generate',
 			generateFill: 'Generate & Fill MDT',
@@ -347,8 +314,6 @@
 			clearHistory: 'Clear All',
 			confirmClearHistory: 'Confirm Clear?',
 			filterAll: 'All',
-			filterStd: 'Standard',
-			filter90: '90',
 			filterIncident: 'This Incident',
 			filterPinned: 'Pinned',
 			emptyHistory: 'No matching report history yet.',
@@ -358,10 +323,6 @@
 			del: 'Delete',
 			preview: 'Preview',
 			hide: 'Hide',
-			execMode: 'Execution Mode',
-			execDirect: 'Direct AI API (OpenRouter / Groq)',
-			execProxy: 'PHP Backend Proxy (generate.php)',
-			execHint: 'Execution mode & proxy URL can only be changed on the Full Options page for security.',
 			keyManagerTitle: 'API Keys (Stream-Safe)',
 			testAllKeys: 'Test All Keys',
 			rotateKey: 'Rotate Key',
@@ -373,14 +334,13 @@
 			keyActiveBadge: 'Active',
 			setActive: 'Set Active',
 			keyHint: 'Raw keys are never sent to the MDT page. Key reveal is available only on Full Options.',
-			proxyTitle: 'PHP Proxy Endpoint',
 			openFullOptions: 'Open Full Options',
 			behaviorTitle: 'MDT Auto-Edit Behavior',
 			optAutoJoin: 'Auto-click "Join Editor" when Read-only',
 			optStreamEdit: 'Stream edits live into MDT while generating',
 			optAutoFillSuspects: 'Auto-fill Processed Suspect from Criminals during Auto-Complete',
 			optAutoLeave: 'Auto-click "Leave" after applying report',
-			optStrictMin: 'Enforce strict 80-word minimum in Direct mode',
+			optStrictMin: 'Enforce strict 80-word minimum before generating',
 			suspectsTitle: 'Processed Suspect (from Criminals)',
 			suspectsEmpty: 'No suspects found in the Criminals section on this MDT page.',
 			suspectsProcessedBy: 'Processed by:',
@@ -408,10 +368,11 @@
 			inlinePanel: 'TK Panel',
 			inlineNeedKey: 'Setup Key',
 			inlineEmpty: 'Empty notes',
+			supportLabel: 'Support',
+			supportTitle: 'Support Tangan Kanan MDT development on BagiBagi',
 			diffEmpty: 'No differences or baseline MDT sections to compare.',
 			toastNoKey: 'No OpenRouter / Groq API key configured yet.',
 			toastSetupKey: 'Setup API Key',
-			toastNoProxy: 'PHP generate.php URL is not set.',
 			toastOpenSettings: 'Open Settings',
 			toastStreaming: 'Streaming Reasonable Suspicion, Probable Cause & Narrative to MDT...',
 			toastGenerating: 'Generating Reasonable Suspicion, Probable Cause & Narrative...',
@@ -458,7 +419,6 @@
 		normalizeKeyList,
 		detectKeyProvider,
 		maskApiKey,
-		ensureHostPermissionIfProxy,
 		countWords,
 		formatUsageText,
 		computePromptOverhead,

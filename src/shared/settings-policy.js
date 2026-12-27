@@ -17,7 +17,6 @@
 		'model',
 		'lang',
 		'uiLang',
-		'reportMode',
 		'autoJoinEditor',
 		'autoApplyOnGenerate',
 		'streamEditToMdt',
@@ -123,20 +122,8 @@
 		const apiKeys = Array.isArray(s.apiKeys) ? s.apiKeys : [];
 		const keys = buildSanitizedKeySummaries(apiKeys, keyState, cooldownSnapshot);
 		const activeEntry = keys.find(k => k.active) || null;
-		const proxyUrl = String(s.phpProxyUrl || '').trim();
-		let proxyHost = '';
-		if (proxyUrl) {
-			try {
-				proxyHost = new URL(proxyUrl).origin;
-			} catch (_) {
-				proxyHost = '(invalid URL)';
-			}
-		}
 
 		return {
-			executionMode: s.executionMode === 'php-proxy' ? 'php-proxy' : 'direct',
-			hasPhpProxy: Boolean(proxyUrl),
-			phpProxyHost: proxyHost,
 			hasApiKeys: keys.length > 0,
 			keyCount: keys.length,
 			activeKeyId: activeEntry ? activeEntry.id : '',
@@ -144,7 +131,6 @@
 			model: s.model || Constants.DEFAULT_SETTINGS.model,
 			lang: s.lang || Constants.DEFAULT_SETTINGS.lang,
 			uiLang: s.uiLang === 'en' ? 'en' : 'id',
-			reportMode: s.reportMode === '90' ? '90' : 'standard',
 			autoJoinEditor: s.autoJoinEditor !== false,
 			autoApplyOnGenerate: s.autoApplyOnGenerate !== false,
 			streamEditToMdt: s.streamEditToMdt !== false,

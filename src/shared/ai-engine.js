@@ -67,12 +67,8 @@
 			.replace(/<think>[\s\S]*$/gi, '');
 	}
 
-	function computeMaxTokens(reportMode = 'standard', tacCount = 0) {
-		if (reportMode === 'refine') return 1536;
-		if (reportMode === '90') {
-			const n = Math.max(0, parseInt(tacCount, 10) || 0);
-			return Math.min(8192, Math.max(3072, 2048 + 700 * n));
-		}
+	function computeMaxTokens(kind = 'standard') {
+		if (kind === 'refine') return 1536;
 		return 3072;
 	}
 

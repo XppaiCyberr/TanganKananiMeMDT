@@ -3,69 +3,95 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tangan Kanan XPP — Sidebar</title>
+<title>Tangan Kanan MDT — Sidebar</title>
+<link rel="stylesheet" href="../shared/tokens.css">
 <link rel="stylesheet" href="sidepanel.css">
 </head>
 <body>
 <div class="sp-shell">
 	<header class="tk-head">
 		<div class="tk-brand">
-			<span class="tk-dot" id="spStatusDot"></span>
-			<span>Tangan Kanan XPP</span>
-			<span class="tk-pill" id="spStatusPill" aria-live="polite">siap</span>
+			<h1 class="tk-brand-title">Tangan Kanan MDT</h1>
+			<span class="tk-pill" id="spStatusPill" role="status" aria-live="polite" aria-atomic="true">Ready</span>
 		</div>
-		<button type="button" class="tk-btn tk-btn-sm" id="spOpenOptionsBtn" title="Full Options">Options ↗</button>
+		<div class="tk-row tk-nowrap tk-actions-compact">
+			<a class="tk-btn tk-btn-sm tk-btn-support" id="spSupportLink" href="https://bagibagi.co/xppaicyberr" target="_blank" rel="noopener noreferrer" title="Dukung pengembangan Tangan Kanan MDT di BagiBagi" aria-label="Dukung pengembangan Tangan Kanan MDT di BagiBagi">
+				<svg class="tk-ico tk-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+				<span id="spSupportLbl">Dukung</span>
+			</a>
+			<button type="button" class="tk-btn tk-btn-sm tk-btn-ghost" id="spOpenOptionsBtn" title="Full Options" aria-label="Open Full Options">
+				<span>Options</span>
+				<svg class="tk-ico tk-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+			</button>
+		</div>
 	</header>
 
-	<div class="sp-mdt-strip">
+	<div class="sp-mdt-strip" aria-label="Active MDT connection">
 		<div class="sp-mdt-meta">
-			<span class="tk-dot" id="spMdtDot"></span>
-			<span class="sp-mdt-text" id="spMdtText">Checking active tab...</span>
+			<span class="sp-mdt-text" id="spMdtText" title="Checking active tab...">Checking active tab...</span>
 		</div>
-		<div class="tk-row">
-			<button type="button" class="tk-btn tk-btn-xs tk-btn-primary" id="spQuickAutoBtn" hidden>Auto-Complete</button>
-			<button type="button" class="tk-btn tk-btn-xs" id="spRefreshTabBtn" title="Refresh MDT tab status">↻</button>
+		<div class="tk-row tk-nowrap">
+			<button type="button" class="tk-btn tk-btn-xs tk-btn-accent" id="spQuickAutoBtn" hidden>Auto-Complete</button>
+			<button type="button" class="tk-btn tk-btn-xs tk-btn-icon" id="spRefreshTabBtn" title="Refresh MDT tab status" aria-label="Refresh MDT tab status">
+				<svg class="tk-ico tk-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+			</button>
 		</div>
 	</div>
 
-	<nav class="tk-tabs" role="tablist">
-		<button type="button" class="tk-tab-btn active" role="tab" aria-selected="true" data-tab="editor" id="spTabEditor">Editor</button>
-		<button type="button" class="tk-tab-btn" role="tab" aria-selected="false" data-tab="history" id="spTabHistory"><span id="spTabHistoryLbl">Riwayat</span> <span class="tk-badge-num" id="spHistBadge">0</span></button>
-		<button type="button" class="tk-tab-btn" role="tab" aria-selected="false" data-tab="settings" id="spTabSettings"><span id="spTabSettingsLbl">Pengaturan</span> <span class="tk-pill warn" id="spUnsavedPill" hidden>unsaved</span></button>
+	<nav class="tk-tabs" role="tablist" aria-label="Sidebar sections">
+		<button type="button" class="tk-tab-btn active" role="tab" aria-selected="true" aria-controls="spViewEditor" tabindex="0" data-tab="editor" id="spTabEditor">
+			<svg class="tk-ico tk-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+			<span id="spTabEditorLbl">Editor</span>
+		</button>
+		<button type="button" class="tk-tab-btn" role="tab" aria-selected="false" aria-controls="spViewHistory" tabindex="-1" data-tab="history" id="spTabHistory">
+			<svg class="tk-ico tk-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+			<span id="spTabHistoryLbl">Riwayat</span>
+			<span class="tk-badge-num" id="spHistBadge" aria-label="History count">0</span>
+		</button>
+		<button type="button" class="tk-tab-btn" role="tab" aria-selected="false" aria-controls="spViewSettings" tabindex="-1" data-tab="settings" id="spTabSettings">
+			<svg class="tk-ico tk-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+			<span id="spTabSettingsLbl">Pengaturan</span>
+			<span class="tk-pill warn" id="spUnsavedPill" hidden>unsaved</span>
+		</button>
 	</nav>
 
-	<div class="sp-banner" id="spBanner" hidden role="status" aria-live="polite">
-		<span id="spBannerMsg"></span>
-		<div class="tk-row" id="spBannerActions"></div>
+	<div class="sp-banner" id="spBanner" hidden role="status" aria-live="polite" aria-atomic="true">
+		<span class="sp-banner-msg" id="spBannerMsg"></span>
+		<div class="tk-row tk-nowrap" id="spBannerActions"></div>
 	</div>
 
-	<main class="tk-body">
+	<main class="tk-body" id="spMain">
 		<!-- EDITOR TAB -->
-		<div class="tk-view" data-view="editor">
-			<div class="tk-onboard" id="spOnboardBanner" hidden>
-				<div class="tk-onboard-title" id="spOnboardTitle">Siapkan API Key untuk Mulai</div>
-				<div class="tk-hint" id="spOnboardDesc"></div>
+		<div class="tk-view" id="spViewEditor" role="tabpanel" aria-labelledby="spTabEditor" data-view="editor">
+			<section class="tk-onboard" id="spOnboardBanner" hidden aria-labelledby="spOnboardTitle">
+				<div class="tk-onboard-head">
+					<svg class="tk-ico tk-ico-sm tk-ico-accent" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+					<h2 class="tk-onboard-title" id="spOnboardTitle">Siapkan API Key untuk Mulai</h2>
+				</div>
+				<p class="tk-hint" id="spOnboardDesc"></p>
 				<div class="tk-onboard-links">
-					<a class="tk-link" href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer">OpenRouter Keys ↗</a>
-					<a class="tk-link" href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Groq Console Keys ↗</a>
+					<a class="tk-link" href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer">
+						<span>OpenRouter Keys</span>
+						<svg class="tk-ico tk-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+					</a>
+					<a class="tk-link" href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">
+						<span>Groq Console Keys</span>
+						<svg class="tk-ico tk-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+					</a>
 				</div>
 				<div>
 					<button type="button" class="tk-btn tk-btn-sm tk-btn-primary" id="spOnboardCta">Buka Pengaturan Key</button>
 				</div>
-			</div>
+			</section>
 
-			<div class="tk-row tk-between">
-				<div class="tk-seg" id="spModeSeg">
-					<button type="button" class="tk-seg-btn on" data-mode="standard">Standard</button>
-					<button type="button" class="tk-seg-btn" data-mode="90">90 (Robbery)</button>
-				</div>
-				<div class="tk-row">
-					<select class="tk-ctrl" id="spModelSelect" aria-label="AI Model">
+			<div class="sp-toolbar">
+				<div class="sp-toolbar-selects">
+					<select class="tk-ctrl tk-select tk-grow" id="spModelSelect" aria-label="AI Model">
 						<option value="auto">Auto (Gemma 4 31B)</option>
 						<option value="openrouter:google/gemma-4-31b-it">Gemma 4 31B</option>
 						<option value="groq:qwen/qwen3.8-27b">Qwen 3.8 27B</option>
 					</select>
-					<select class="tk-ctrl" id="spLangSelect" aria-label="Output Language">
+					<select class="tk-ctrl tk-select" id="spLangSelect" aria-label="Output Language">
 						<option value="auto">Lang: Auto</option>
 						<option value="id">ID</option>
 						<option value="en">EN</option>
@@ -73,229 +99,247 @@
 				</div>
 			</div>
 
-			<div class="tk-card" id="spInputCard">
+			<section class="tk-card" id="spInputCard" aria-labelledby="spNotesTitle">
 				<div class="tk-card-head">
-					<span><span id="spNotesTitle">Catatan Insiden</span> <span class="tk-muted" id="spWordStats">0w</span> <span class="tk-muted ok" id="spDraftBadge" hidden></span></span>
-					<div class="tk-row">
+					<div class="tk-card-title-group">
+						<h2 class="tk-card-heading" id="spNotesTitle">Catatan Insiden</h2>
+						<span class="tk-muted tk-num" id="spWordStats">0w</span>
+						<span class="tk-muted ok" id="spDraftBadge" hidden></span>
+					</div>
+					<div class="tk-row tk-actions-compact">
 						<button type="button" class="tk-btn tk-btn-sm" id="spPullMdtBtn">Tarik MDT</button>
-						<button type="button" class="tk-btn tk-btn-sm" id="spPresetIdBtn">Contoh ID</button>
-						<button type="button" class="tk-btn tk-btn-sm" id="spPresetEnBtn">Contoh EN</button>
+						<button type="button" class="tk-btn tk-btn-sm tk-btn-ghost" id="spPresetIdBtn">Contoh ID</button>
+						<button type="button" class="tk-btn tk-btn-sm tk-btn-ghost" id="spPresetEnBtn">Contoh EN</button>
 						<button type="button" class="tk-btn tk-btn-sm tk-btn-danger" id="spClearInBtn">Hapus</button>
-						<button type="button" class="tk-btn tk-btn-sm" id="spCollapseInBtn">Lipat</button>
+						<button type="button" class="tk-btn tk-btn-sm tk-btn-ghost" id="spCollapseInBtn" aria-expanded="true" aria-controls="spInputBody">Lipat</button>
 					</div>
 				</div>
 
 				<div id="spInputBody" class="tk-stack">
 					<div id="spStandardInputWrap">
-						<textarea class="tk-textarea" id="spStandardInput" spellcheck="false"></textarea>
+						<label class="sr-only" for="spStandardInput">Catatan kronologi insiden</label>
+						<textarea class="tk-textarea" id="spStandardInput" aria-labelledby="spNotesTitle" spellcheck="false"></textarea>
 					</div>
 
-					<div id="spRobberyInputWrap" class="tk-stack" hidden>
-						<textarea class="tk-textarea tk-textarea-sm" id="spRobberyMainInput" spellcheck="false"></textarea>
-						<div id="spTacList" class="tk-stack"></div>
-						<div>
-							<button type="button" class="tk-btn tk-btn-sm" id="spAddTacBtn">+ Tambah TAC</button>
+					<div class="tk-5w-wrap">
+						<div class="tk-5w-bar" id="sp5wBar" role="group" aria-label="5W+1H Coverage">
+							<span class="tk-5w-pill" data-5w="when">When</span>
+							<span class="tk-5w-pill" data-5w="who">Who</span>
+							<span class="tk-5w-pill" data-5w="where">Where</span>
+							<span class="tk-5w-pill" data-5w="what">What</span>
+							<span class="tk-5w-pill" data-5w="why">Why</span>
+							<span class="tk-5w-pill" data-5w="how">How</span>
 						</div>
+						<span class="tk-5w-score tk-num" id="sp5wScore" aria-label="5W+1H score">0/6</span>
 					</div>
 
-					<div class="tk-5w-bar" id="sp5wBar" aria-label="5W+1H Coverage">
-						<span class="tk-5w-pill" data-5w="when">When</span>
-						<span class="tk-5w-pill" data-5w="who">Who</span>
-						<span class="tk-5w-pill" data-5w="where">Where</span>
-						<span class="tk-5w-pill" data-5w="what">What</span>
-						<span class="tk-5w-pill" data-5w="why">Why</span>
-						<span class="tk-5w-pill" data-5w="how">How</span>
-					</div>
-
-					<div class="tk-row tk-between">
+					<div class="tk-card-footer">
 						<label class="tk-check">
 							<input type="checkbox" id="spAutoApplyChk">
 							<span id="spAutoFillLbl">Otomatis isi MDT setelah generate</span>
 						</label>
-						<div class="tk-row">
-							<span class="tk-muted" id="spCostEst"></span>
+						<div class="tk-row tk-nowrap">
+							<span class="tk-muted tk-num" id="spCostEst"></span>
 							<button type="button" class="tk-btn tk-btn-primary" id="spGenerateBtn">Generate &amp; Isi MDT</button>
 						</div>
 					</div>
 				</div>
-			</div>
+			</section>
 
-			<div class="tk-card" id="spOutputCard">
+			<section class="tk-card" id="spOutputCard" aria-labelledby="spOutputTitle">
 				<div class="tk-card-head">
-					<span><span id="spOutputTitle">Hasil Bagian MDT</span> <span class="tk-muted" id="spActualCost"></span></span>
-					<div class="tk-row">
-						<button type="button" class="tk-btn tk-btn-sm tk-btn-primary" id="spApplyMdtBtn" disabled>Terapkan ke MDT</button>
+					<div class="tk-card-title-group">
+						<h2 class="tk-card-heading" id="spOutputTitle">Hasil Bagian MDT</h2>
+						<span class="tk-muted tk-num" id="spActualCost"></span>
+					</div>
+					<div class="tk-row tk-actions-compact">
+						<button type="button" class="tk-btn tk-btn-sm tk-btn-accent" id="spApplyMdtBtn" disabled>Terapkan ke MDT</button>
 						<button type="button" class="tk-btn tk-btn-sm tk-btn-danger" id="spUndoMdtBtn" hidden>Undo MDT</button>
-						<button type="button" class="tk-btn tk-btn-sm" id="spDiffToggleBtn" disabled>Diff</button>
+						<button type="button" class="tk-btn tk-btn-sm" id="spDiffToggleBtn" aria-pressed="false" disabled>Diff</button>
 						<button type="button" class="tk-btn tk-btn-sm" id="spCopyAllBtn" disabled>Salin</button>
 						<button type="button" class="tk-btn tk-btn-sm" id="spCopyDiscordBtn" disabled>Discord MD</button>
 					</div>
 				</div>
 
-				<div class="tk-stepper" id="spStepper">
+				<div class="tk-stepper" id="spStepper" aria-label="Generation progress">
 					<span class="tk-step-pill" data-step="rs">RS</span>
 					<span class="tk-step-pill" data-step="pc">PC</span>
 					<span class="tk-step-pill" data-step="narrative">Narrative</span>
 				</div>
 
-				<div class="tk-alert warn" id="spTruncatedBanner" hidden></div>
-				<div class="tk-alert" id="spFactGuardBanner" hidden></div>
+				<div class="tk-alert warn" id="spTruncatedBanner" role="alert" hidden></div>
+				<div class="tk-alert" id="spFactGuardBanner" role="status" hidden></div>
 
 				<div class="tk-stack-sm" id="spRawFallbackWrap" hidden>
 					<div class="tk-row tk-between">
 						<span class="tk-muted err" id="spRawFallbackTitle">Output Mentah AI</span>
-						<button type="button" class="tk-btn tk-btn-xs" id="spCopyRawBtn">copy</button>
+						<button type="button" class="tk-btn tk-btn-xs" id="spCopyRawBtn">Copy</button>
 					</div>
 					<pre class="tk-raw-pre" id="spRawFallbackPre"></pre>
 				</div>
 
 				<div id="spPreviewPane" class="tk-stack">
-					<span class="tk-hint" id="spEditableHint"></span>
+					<p class="tk-hint" id="spEditableHint"></p>
 
-					<div>
-						<div class="tk-row tk-between" style="margin-bottom:4px;">
-							<span class="tk-muted">Reasonable Suspicion</span>
-							<div class="tk-row">
-								<button type="button" class="tk-btn tk-btn-xs" data-refine-toggle="rs">↻</button>
-								<button type="button" class="tk-btn tk-btn-xs" data-copy-sec="rs">copy</button>
+					<div class="tk-out-section">
+						<div class="tk-out-head">
+							<h3 class="tk-sec-label" id="spOutRsLbl">Reasonable Suspicion</h3>
+							<div class="tk-row tk-nowrap">
+								<button type="button" class="tk-btn tk-btn-xs tk-btn-icon" data-refine-toggle="rs" aria-label="Refine Reasonable Suspicion" aria-expanded="false" aria-controls="spRefineRs" title="Refine Reasonable Suspicion">
+									<svg class="tk-ico tk-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2Z"/></svg>
+								</button>
+								<button type="button" class="tk-btn tk-btn-xs" data-copy-sec="rs" aria-label="Copy Reasonable Suspicion">Copy</button>
 							</div>
 						</div>
-						<div class="tk-refine-bar" data-refine-bar="rs" hidden></div>
-						<div class="tk-output-box" id="spOutRs" contenteditable="true" spellcheck="false" data-placeholder="Reasonable suspicion..."></div>
+						<div class="tk-refine-bar" id="spRefineRs" data-refine-bar="rs" hidden></div>
+						<div class="tk-output-box" id="spOutRs" role="textbox" aria-multiline="true" aria-labelledby="spOutRsLbl" contenteditable="true" spellcheck="false" data-placeholder="Reasonable suspicion..."></div>
 					</div>
 
-					<div>
-						<div class="tk-row tk-between" style="margin-bottom:4px;">
-							<span class="tk-muted">Probable Cause</span>
-							<div class="tk-row">
-								<button type="button" class="tk-btn tk-btn-xs" data-refine-toggle="pc">↻</button>
-								<button type="button" class="tk-btn tk-btn-xs" data-copy-sec="pc">copy</button>
+					<div class="tk-out-section">
+						<div class="tk-out-head">
+							<h3 class="tk-sec-label" id="spOutPcLbl">Probable Cause</h3>
+							<div class="tk-row tk-nowrap">
+								<button type="button" class="tk-btn tk-btn-xs tk-btn-icon" data-refine-toggle="pc" aria-label="Refine Probable Cause" aria-expanded="false" aria-controls="spRefinePc" title="Refine Probable Cause">
+									<svg class="tk-ico tk-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2Z"/></svg>
+								</button>
+								<button type="button" class="tk-btn tk-btn-xs" data-copy-sec="pc" aria-label="Copy Probable Cause">Copy</button>
 							</div>
 						</div>
-						<div class="tk-refine-bar" data-refine-bar="pc" hidden></div>
-						<div class="tk-output-box" id="spOutPc" contenteditable="true" spellcheck="false" data-placeholder="Probable cause..."></div>
+						<div class="tk-refine-bar" id="spRefinePc" data-refine-bar="pc" hidden></div>
+						<div class="tk-output-box" id="spOutPc" role="textbox" aria-multiline="true" aria-labelledby="spOutPcLbl" contenteditable="true" spellcheck="false" data-placeholder="Probable cause..."></div>
 					</div>
 
-					<div>
-						<div class="tk-row tk-between" style="margin-bottom:4px;">
-							<span class="tk-muted">Narrative</span>
-							<div class="tk-row">
-								<button type="button" class="tk-btn tk-btn-xs" data-refine-toggle="narrative">↻</button>
-								<button type="button" class="tk-btn tk-btn-xs" data-copy-sec="narrative">copy</button>
+					<div class="tk-out-section">
+						<div class="tk-out-head">
+							<h3 class="tk-sec-label" id="spOutNarLbl">Narrative</h3>
+							<div class="tk-row tk-nowrap">
+								<button type="button" class="tk-btn tk-btn-xs tk-btn-icon" data-refine-toggle="narrative" aria-label="Refine Narrative" aria-expanded="false" aria-controls="spRefineNar" title="Refine Narrative">
+									<svg class="tk-ico tk-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2Z"/></svg>
+								</button>
+								<button type="button" class="tk-btn tk-btn-xs" data-copy-sec="narrative" aria-label="Copy Narrative">Copy</button>
 							</div>
 						</div>
-						<div class="tk-refine-bar" data-refine-bar="narrative" hidden></div>
-						<div class="tk-output-box" id="spOutNar" contenteditable="true" spellcheck="false" data-placeholder="Chronological narrative..."></div>
+						<div class="tk-refine-bar" id="spRefineNar" data-refine-bar="narrative" hidden></div>
+						<div class="tk-output-box" id="spOutNar" role="textbox" aria-multiline="true" aria-labelledby="spOutNarLbl" contenteditable="true" spellcheck="false" data-placeholder="Chronological narrative..."></div>
 					</div>
-
-					<div id="spOutTacList" class="tk-stack"></div>
 				</div>
 
 				<div id="spDiffPane" class="tk-diff-wrap" hidden></div>
-			</div>
+			</section>
 
 			<!-- PROCESSED SUSPECTS CARD (from MDT Criminals section) -->
-			<div class="tk-card" id="spSuspectsCard" hidden>
+			<section class="tk-card" id="spSuspectsCard" hidden aria-labelledby="spSuspectsTitle">
 				<div class="tk-card-head">
-					<span><span id="spSuspectsTitle">Processed Suspect</span> <span class="tk-muted" id="spSuspectsCount">0</span></span>
-					<div class="tk-row">
-						<button type="button" class="tk-btn tk-btn-xs" id="spRefreshSuspectsBtn" title="Refresh Criminals">↻</button>
-						<button type="button" class="tk-btn tk-btn-sm tk-btn-primary" id="spFillSuspectsBtn" disabled>Isi Suspects ke MDT</button>
+					<div class="tk-card-title-group">
+						<h2 class="tk-card-heading" id="spSuspectsTitle">Processed Suspect</h2>
+						<span class="tk-muted tk-num" id="spSuspectsCount">0</span>
+					</div>
+					<div class="tk-row tk-nowrap">
+						<button type="button" class="tk-btn tk-btn-xs tk-btn-icon" id="spRefreshSuspectsBtn" title="Refresh Criminals" aria-label="Refresh Criminals from MDT">
+							<svg class="tk-ico tk-ico-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+						</button>
+						<button type="button" class="tk-btn tk-btn-sm tk-btn-accent" id="spFillSuspectsBtn" disabled>Isi Suspects ke MDT</button>
 					</div>
 				</div>
-				<div class="tk-row">
-					<span class="tk-muted" id="spProcessedByLbl">Diproses oleh:</span>
-					<input type="text" class="tk-ctrl" id="spProcessedByInput" style="flex:1;" placeholder="#XXX Officer/Deputy Name" spellcheck="false">
+				<div class="tk-field-inline">
+					<label class="tk-field-sublabel" for="spProcessedByInput" id="spProcessedByLbl">Diproses oleh:</label>
+					<input type="text" class="tk-ctrl" id="spProcessedByInput" placeholder="#XXX Officer/Deputy Name" spellcheck="false">
 				</div>
 				<label class="tk-check">
 					<input type="checkbox" id="spOnlyProcessedChk">
 					<span id="spOnlyProcessedLbl">Hanya yang toggle Processed</span>
 				</label>
 				<div class="sp-suspect-list" id="spSuspectList"></div>
-			</div>
+			</section>
 		</div>
 
 		<!-- HISTORY TAB -->
-		<div class="tk-view" data-view="history" hidden>
+		<div class="tk-view" id="spViewHistory" role="tabpanel" aria-labelledby="spTabHistory" data-view="history" hidden>
 			<div class="tk-row tk-between">
-				<input type="search" class="tk-ctrl" id="spHistSearch" placeholder="Cari riwayat laporan..." style="flex:1;">
+				<div class="tk-search-wrap">
+					<svg class="tk-ico tk-ico-xs tk-search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+					<label class="sr-only" for="spHistSearch">Search report history</label>
+					<input type="search" class="tk-ctrl tk-search-input" id="spHistSearch" placeholder="Cari riwayat laporan...">
+				</div>
 				<button type="button" class="tk-btn tk-btn-sm tk-btn-danger" id="spClearHistBtn">Hapus Semua</button>
 			</div>
-			<div class="tk-chips" id="spHistFilters">
-				<button type="button" class="tk-chip on" data-filter="all">Semua</button>
-				<button type="button" class="tk-chip" data-filter="standard">Standard</button>
-				<button type="button" class="tk-chip" data-filter="90">90</button>
-				<button type="button" class="tk-chip" data-filter="incident">Incident Ini</button>
-				<button type="button" class="tk-chip" data-filter="pinned">Disematkan</button>
+			<div class="tk-chips" id="spHistFilters" role="group" aria-label="Filter history">
+				<button type="button" class="tk-chip on" data-filter="all" aria-pressed="true">Semua</button>
+				<button type="button" class="tk-chip" data-filter="incident" aria-pressed="false">Incident Ini</button>
+				<button type="button" class="tk-chip" data-filter="pinned" aria-pressed="false">Disematkan</button>
 			</div>
 			<div id="spHistList" class="tk-stack"></div>
 		</div>
 
 		<!-- SETTINGS TAB (Trusted chrome-extension:// origin) -->
-		<div class="tk-view" data-view="settings" hidden>
-			<div class="tk-card">
+		<div class="tk-view" id="spViewSettings" role="tabpanel" aria-labelledby="spTabSettings" data-view="settings" hidden>
+			<section class="tk-card" aria-labelledby="spUiLangLabel">
 				<div class="tk-row tk-between">
-					<span class="tk-field-label" id="spUiLangLabel">Bahasa Antarmuka (UI)</span>
-					<div class="tk-seg" id="spUiLangSeg">
-						<button type="button" class="tk-seg-btn on" data-uilang="id">ID</button>
-						<button type="button" class="tk-seg-btn" data-uilang="en">EN</button>
+					<h2 class="tk-card-heading" id="spUiLangLabel">Bahasa Antarmuka (UI)</h2>
+					<div class="tk-seg" id="spUiLangSeg" role="group" aria-label="Interface language">
+						<button type="button" class="tk-seg-btn on" data-uilang="id" aria-pressed="true">ID</button>
+						<button type="button" class="tk-seg-btn" data-uilang="en" aria-pressed="false">EN</button>
 					</div>
 				</div>
-			</div>
+			</section>
 
-			<div class="tk-card">
-				<span class="tk-field-label" id="spExecModeLabel">Mode Eksekusi</span>
-				<select class="tk-ctrl" id="spSetExecMode">
-					<option value="direct">Direct AI API (OpenRouter / Groq)</option>
-					<option value="php-proxy">PHP Backend Proxy (generate.php)</option>
-				</select>
-				<div id="spProxyWrap" class="tk-stack" hidden>
-					<div class="tk-row">
-						<input type="url" class="tk-ctrl" id="spSetProxyUrl" style="flex:1;" placeholder="http://localhost:8000/generate.php">
-						<button type="button" class="tk-btn tk-btn-sm" id="spTestProxyBtn">Test</button>
-					</div>
-				</div>
-			</div>
-
-			<div class="tk-card">
+			<section class="tk-card" aria-labelledby="spKeyManagerTitle">
 				<div class="tk-card-head">
-					<span id="spKeyManagerTitle">API Keys (Aman untuk Stream)</span>
-					<div class="tk-row">
-						<button type="button" class="tk-btn tk-btn-sm" id="spToggleRevealBtn">Tampilkan</button>
+					<h2 class="tk-card-heading" id="spKeyManagerTitle">API Keys (Aman untuk Stream)</h2>
+					<div class="tk-row tk-nowrap">
+						<button type="button" class="tk-btn tk-btn-sm" id="spToggleRevealBtn" aria-pressed="false">Tampilkan</button>
 						<button type="button" class="tk-btn tk-btn-sm" id="spTestAllKeysBtn">Tes Semua Key</button>
 					</div>
 				</div>
-				<div class="tk-row">
-					<input type="password" class="tk-ctrl" id="spAddKeyInput" style="flex:1;" autocomplete="off" spellcheck="false">
-					<button type="button" class="tk-btn tk-btn-sm tk-btn-primary" id="spAddKeyBtn">Tambah Key</button>
+				<div class="tk-stack-sm">
+					<label class="sr-only" for="spAddKeyInput">Add OpenRouter or Groq API Key</label>
+					<div class="tk-row">
+						<input type="password" class="tk-ctrl tk-grow" id="spAddKeyInput" autocomplete="off" spellcheck="false">
+						<button type="button" class="tk-btn tk-btn-sm tk-btn-accent" id="spAddKeyBtn">Tambah Key</button>
+					</div>
 				</div>
 				<div id="spKeyList" class="tk-stack"></div>
-				<span class="tk-hint" id="spKeyHint"></span>
-			</div>
+				<p class="tk-hint" id="spKeyHint"></p>
+			</section>
 
-			<div class="tk-card">
-				<span class="tk-field-label" id="spOfficerProfileTitle">Profil Petugas (Opsional)</span>
+			<section class="tk-card" aria-labelledby="spOfficerProfileTitle">
+				<h2 class="tk-card-heading" id="spOfficerProfileTitle">Profil Petugas (Opsional)</h2>
 				<div class="tk-grid-2">
-					<input type="text" class="tk-ctrl" id="spProfRank" placeholder="Rank (e.g. Deputy)">
-					<input type="text" class="tk-ctrl" id="spProfName" placeholder="Name (e.g. Mat Anee)">
-					<input type="text" class="tk-ctrl" id="spProfBadge" placeholder="Badge # (e.g. #4021)">
-					<input type="text" class="tk-ctrl" id="spProfCallsign" placeholder="Callsign (e.g. 62-KING-002)">
+					<div class="tk-field">
+						<label class="tk-field-sublabel" for="spProfRank">Rank</label>
+						<input type="text" class="tk-ctrl" id="spProfRank" placeholder="Deputy" autocomplete="organization-title">
+					</div>
+					<div class="tk-field">
+						<label class="tk-field-sublabel" for="spProfName">Name</label>
+						<input type="text" class="tk-ctrl" id="spProfName" placeholder="Mat Anee" autocomplete="name">
+					</div>
+					<div class="tk-field">
+						<label class="tk-field-sublabel" for="spProfBadge">Badge #</label>
+						<input type="text" class="tk-ctrl" id="spProfBadge" placeholder="#4021">
+					</div>
+					<div class="tk-field">
+						<label class="tk-field-sublabel" for="spProfCallsign">Callsign</label>
+						<input type="text" class="tk-ctrl" id="spProfCallsign" placeholder="62-KING-002">
+					</div>
 				</div>
-				<input type="text" class="tk-ctrl" id="spProfDept" placeholder="Department (e.g. BCSO / Alta PD)">
-				<span class="tk-hint" id="spOfficerProfileHint"></span>
-			</div>
+				<div class="tk-field">
+					<label class="tk-field-sublabel" for="spProfDept">Department</label>
+					<input type="text" class="tk-ctrl" id="spProfDept" placeholder="BCSO / Alta PD" autocomplete="organization">
+				</div>
+				<p class="tk-hint" id="spOfficerProfileHint"></p>
+			</section>
 
-			<div class="tk-card">
-				<span class="tk-field-label" id="spBehaviorTitle">Perilaku Auto-Edit MDT</span>
+			<section class="tk-card" aria-labelledby="spBehaviorTitle">
+				<h2 class="tk-card-heading" id="spBehaviorTitle">Perilaku Auto-Edit MDT</h2>
 				<label class="tk-check"><input type="checkbox" id="spSetAutoJoin"> <span id="spOptAutoJoin"></span></label>
 				<label class="tk-check"><input type="checkbox" id="spSetStreamEdit"> <span id="spOptStreamEdit"></span></label>
 				<label class="tk-check"><input type="checkbox" id="spSetAutoFillSuspects"> <span id="spOptAutoFillSuspects"></span></label>
 				<label class="tk-check"><input type="checkbox" id="spSetAutoLeave"> <span id="spOptAutoLeave"></span></label>
 				<label class="tk-check"><input type="checkbox" id="spSetStrictMin"> <span id="spOptStrictMin"></span></label>
-			</div>
+			</section>
 
-			<div class="tk-row tk-between">
-				<span class="tk-muted" id="spSettingsMsg"></span>
+			<div class="tk-save-bar">
+				<span class="tk-muted" id="spSettingsMsg" role="status" aria-live="polite"></span>
 				<button type="button" class="tk-btn tk-btn-primary" id="spSaveSettingsBtn">Simpan Pengaturan</button>
 			</div>
 		</div>

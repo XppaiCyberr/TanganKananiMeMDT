@@ -329,7 +329,6 @@ test('executeDirectQueue fails over fast on header timeout and tracks 401/402 ty
 	const restored = Engine.createCooldownTracker(60_000);
 	restored.importState(exported);
 	assert.equal(restored.getCooldownInfo('sk-or-v1-nocredit').reason, 'no-credit');
-	assert.equal(Engine.computeMaxTokens('standard', 0), 3072);
-	assert.equal(Engine.computeMaxTokens('90', 4), 4848);
-	assert.equal(Engine.computeMaxTokens('refine', 0), 1536);
+	assert.equal(Engine.computeMaxTokens('standard'), 3072);
+	assert.equal(Engine.computeMaxTokens('refine'), 1536);
 });

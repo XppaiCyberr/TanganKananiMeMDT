@@ -1,4 +1,4 @@
-# Tangan Kanan XPP — iMe MDT Auto-Editor (Chrome Extension v1.2.0)
+# Tangan Kanan MDT — iMe MDT Auto-Editor (Chrome Extension v1.3.0)
 
 > **Language / Bahasa:** [English](#english) | [Bahasa Indonesia](#bahasa-indonesia)
 
@@ -14,12 +14,12 @@ Simply write rough patrol notes under **`Narrative:`** in the MDT template (or i
 - **`Reasonable Suspicion:`** (5W+1H bold)
 - **`Probable Cause:`** (5W+1H bold)
 - **`Narrative:`** (chronological 5W+1H bold)
-- **`POV TAC-N:`** (when using **90 / Robbery** multi-TAC mode)
+- **`Processed Suspect :`** (auto-filled from MDT Criminals)
 
 ### Key Features
 
 1. **1-Click Auto-Complete on iMe MDT (`Alt+Shift+A`)**
-   - Injects a compact tactical bar right above the `Description` editor with a live context badge (`112w · ready`, `90 · 3 TAC`), inline language selector (`Auto / ID / EN`), **`Auto-Complete` / `Stop`**, per-incident **`Undo`**, and **`TK Panel`** (`Alt+Shift+K`).
+   - Injects a compact tactical bar right above the `Description` editor with a live context badge (`112w · Ready`), **`Auto-Complete` / `Stop`**, **`+ Suspects (N)`**, per-incident **`Undo`**, and **`TK Panel`** (`Alt+Shift+K`).
    - Automatically clicks **`Join Editor`** if `Read-only`, streams edits live into Quill via Delta ops with 1-click **Undo**, and guards against accidentally re-formatting an already-generated Narrative.
 
 2. **Native Chrome Side Panel (`chrome.sidePanel`)**
@@ -29,9 +29,8 @@ Simply write rough patrol notes under **`Narrative:`** in the MDT template (or i
    - **Editable Output + Per-Section Refine (`↻`)**: edit any generated section inline while preserving `**bold**`, or refine a single section (`More concise`, `More formal`, `Add detail`, `Fix grammar`).
    - **Before/After Diff View**, **Copy Rich**, **Discord MD** (preserves `**5W+1H**` markdown bold), **Per-Incident Auto-Saved Drafts**, **Officer Profile** + **MDT Template Metadata** context injection, and **History** (filters, pin/star, preview, single delete, 2-step Clear confirm).
 
-3. **Resilient AI Engine (OpenRouter + Groq + Optional PHP Proxy)**
-   - **Direct AI API (Recommended):** OpenRouter (`google/gemma-4-31b-it`, `sk-or-...`) and/or Groq (`qwen/qwen3.8-27b`, `gsk_...`) with automatic multi-key rotation, persisted typed cooldowns (`429` / `401` / `402`), 15s header + 30s idle streaming timeouts, dynamic `max_tokens` scaling, truncation warnings, and **Test All Keys** with OpenRouter balance lookup.
-   - **PHP Backend Proxy (`generate.php`):** Optional self-hosted mode configured securely in Full Options.
+3. **Resilient Direct AI Engine (OpenRouter + Groq)**
+   - **Direct AI API:** OpenRouter (`google/gemma-4-31b-it`, `sk-or-...`) and/or Groq (`qwen/qwen3.8-27b`, `gsk_...`) with automatic multi-key rotation, persisted typed cooldowns (`429` / `401` / `402`), 15s header + 30s idle streaming timeouts, dynamic `max_tokens` scaling, truncation warnings, and **Test All Keys** with OpenRouter balance lookup.
 
 ### Quick Start
 
@@ -43,7 +42,7 @@ Simply write rough patrol notes under **`Narrative:`** in the MDT template (or i
 ### Keyboard Shortcuts
 
 - `Alt+Shift+A` — 1-Click Auto-Complete on active MDT incident
-- `Alt+Shift+K` — Open Tangan Kanan XPP Chrome Sidebar
+- `Alt+Shift+K` — Open Tangan Kanan MDT Chrome Sidebar
 - `Ctrl+Enter` — Generate inside Sidebar
 - Toolbar icon click — Toggle Chrome Sidebar
 - Customize shortcuts anytime at `chrome://extensions/shortcuts`.
@@ -53,7 +52,7 @@ Simply write rough patrol notes under **`Narrative:`** in the MDT template (or i
 ```powershell
 pnpm check      # Syntax check all JS/MJS files
 pnpm test       # Run full unit test suite
-pnpm pack:ext   # Build clean dist/tangan-kanan-xpp-v1.2.0.zip
+pnpm pack:ext   # Build clean dist/tangan-kanan-mdt-v1.3.0.zip
 ```
 
 ---
@@ -64,12 +63,12 @@ pnpm pack:ext   # Build clean dist/tangan-kanan-xpp-v1.2.0.zip
 
 Chrome Extension (Manifest V3) untuk **iMe MDT** (`https://mdt.imeroleplay.com/incident/...`) yang secara otomatis menyusun dan mengisi laporan insiden berformat **5W+1H bold** langsung di dalam editor MDT.
 
-Cukup tulis catatan kasar patroli di bawah **`Narrative:`** pada template MDT (atau langsung di **`TK Panel`**), maka ekstensi otomatis mengisi **`Reasonable Suspicion:`**, **`Probable Cause:`**, **`Narrative:`**, dan **`POV TAC-N:`** (mode 90 / Robbery).
+Cukup tulis catatan kasar patroli di bawah **`Narrative:`** pada template MDT (atau langsung di **`TK Panel`**), maka ekstensi otomatis mengisi **`Reasonable Suspicion:`**, **`Probable Cause:`**, **`Narrative:`**, dan **`Processed Suspect :`**.
 
 ### Fitur Utama
 
 1. **Auto-Complete 1-Klik di iMe MDT (`Alt+Shift+A`)**
-   - Bar taktis ringkas di atas editor `Description` dengan badge konteks (`112w · siap`, `90 · 3 TAC`), pemilih bahasa cepat (`Auto / ID / EN`), tombol **`Auto-Complete` / `Stop`**, **`Undo`** terisolasi per incident, dan **`TK Panel`** (`Alt+Shift+K`).
+   - Bar taktis ringkas di atas editor `Description` dengan badge konteks (`112w · Ready`), tombol **`Auto-Complete` / `Stop`**, **`+ Suspects (N)`**, **`Undo`** terisolasi per incident, dan **`TK Panel`** (`Alt+Shift+K`).
    - Otomatis klik **`Join Editor`** jika masih `Read-only`, menulis live via Quill Delta, dan mendeteksi jika Anda tidak sengaja menekan Auto-Complete ulang pada `Narrative:` yang sudah diformat (menawarkan opsi **Pakai Catatan Asli**).
 
 2. **Chrome Sidebar Asli (`chrome.sidePanel`)**
@@ -79,8 +78,8 @@ Cukup tulis catatan kasar patroli di bawah **`Narrative:`** pada template MDT (a
    - **Edit Langsung & Revisi Per-Bagian (`↻`):** Klik teks hasil untuk mengedit inline (bold tetap terjaga) atau revisi satu bagian saja (`Lebih ringkas`, `Lebih formal`, `Tambah detail`, `Perbaiki bahasa`).
    - **Diff Sebelum/Sesudah**, **Salin Rich** & **Discord MD** (`**bold**` terjaga), **Draft Tersimpan Otomatis per Incident**, **Profil Petugas** + **Konteks Metadata Template MDT**, serta **Riwayat** (filter, sematkan/pin, preview, hapus satuan, konfirmasi 2 langkah).
 
-3. **Mesin AI Andal (OpenRouter + Groq + Opsional PHP Proxy)**
-   - Mendukung rotasi multi-key, cooldown tersimpan di session (`429` / `401` / `402`), timeout header 15 detik & idle stream 30 detik (aman untuk laporan Code 90 panjang), deteksi output terpotong (`max_tokens`), dan **Tes Semua Key** lengkap dengan info sisa saldo OpenRouter.
+3. **Mesin AI Langsung Andal (OpenRouter + Groq)**
+   - Mendukung rotasi multi-key, cooldown tersimpan di session (`429` / `401` / `402`), timeout header 15 detik & idle stream 30 detik, deteksi output terpotong (`max_tokens`), dan **Tes Semua Key** lengkap dengan info sisa saldo OpenRouter.
 
 ### Langkah Cepat
 
@@ -94,5 +93,5 @@ Cukup tulis catatan kasar patroli di bawah **`Narrative:`** pada template MDT (a
 ```powershell
 pnpm check      # Cek sintaks semua file JS/MJS
 pnpm test       # Jalankan seluruh unit test
-pnpm pack:ext   # Kemas zip bersih ke dist/tangan-kanan-xpp-v1.2.0.zip
+pnpm pack:ext   # Kemas zip bersih ke dist/tangan-kanan-mdt-v1.3.0.zip
 ```
